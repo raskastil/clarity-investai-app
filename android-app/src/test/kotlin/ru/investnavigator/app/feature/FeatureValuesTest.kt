@@ -4,10 +4,6 @@ import java.math.BigDecimal
 import java.util.UUID
 import org.junit.Assert.*
 import org.junit.Test
-import ru.investnavigator.api.models.Instrument
-import ru.investnavigator.api.models.InstrumentKind
-import ru.investnavigator.api.models.Money
-import ru.investnavigator.api.models.TradeSide
 import ru.investnavigator.app.R
 
 class FeatureValuesTest {

@@ -7,14 +7,21 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 import retrofit2.Response
-import ru.investnavigator.api.apis.AuthApi
 import ru.investnavigator.api.apis.AssistantApi
+import ru.investnavigator.api.apis.AuthApi
 import ru.investnavigator.api.apis.DemoApi
 import ru.investnavigator.api.apis.MarketApi
 import ru.investnavigator.api.apis.PortfolioApi
 import ru.investnavigator.api.apis.ProfilesApi
 import ru.investnavigator.api.infrastructure.ApiClient
-import ru.investnavigator.api.models.*
+import ru.investnavigator.api.models.DemoSessionRequest
+import ru.investnavigator.api.models.EmailRequest
+import ru.investnavigator.api.models.LoginRequest
+import ru.investnavigator.api.models.RefreshRequest
+import ru.investnavigator.api.models.RegisterRequest
+import ru.investnavigator.api.models.ResetPasswordRequest
+import ru.investnavigator.api.models.VerifyEmailRequest
+import ru.investnavigator.api.models.Onboarding as ApiOnboarding
 
 internal data class Credentials(val owner: UUID, val demo: Boolean, val access: String, val refresh: String? = null)
 
@@ -103,7 +110,8 @@ internal class RetrofitFeatureRepository(
         }
     }
 
-    override suspend fun capabilities() = anonymous.createService(ProfilesApi::class.java).getCapabilities().value()
+    override suspend fun capabilities() =
+        anonymous.createService(ProfilesApi::class.java).getCapabilities().value().toPresentation()
 
     override suspend fun restore(): Pair<Credentials, Profile>? {
         val saved = vault.active() ?: return null
@@ -112,7 +120,7 @@ internal class RetrofitFeatureRepository(
             val profile = authorized { it.createService(ProfilesApi::class.java).getMe() }
             val current = active ?: return null
             if (profile.id != current.owner || profile.demo != current.demo) throw FeatureFailure(401)
-            current to profile
+            current to profile.toPresentation()
         } catch (error: FeatureFailure) {
             if (error.status !in listOf(400, 401, 403)) throw error
             vault.signOut(saved)
@@ -130,16 +138,16 @@ internal class RetrofitFeatureRepository(
                 if (profile.id != saved.owner || !profile.demo) throw FeatureFailure(401)
                 vault.activate(saved)
                 active = saved
-                return@withLock saved to profile
+                return@withLock saved to profile.toPresentation()
             }
             response.errorBody()?.close()
         }
         val result = anonymous.createService(DemoApi::class.java)
-            .createDemoSession(DemoSessionRequest(ExperienceMode.BEGINNER)).value()
+            .createDemoSession(DemoSessionRequest(ExperienceMode.BEGINNER.toApi())).value()
         val credentials = Credentials(result.profile.id, true, result.accessToken)
         vault.activate(credentials)
         active = credentials
-        credentials to result.profile
+        credentials to result.profile.toPresentation()
     }
 
     override suspend fun login(email: String, password: String): Pair<Credentials, Profile> = sessionLock.withLock {
@@ -148,7 +156,7 @@ internal class RetrofitFeatureRepository(
         val credentials = Credentials(profile.id, false, tokens.accessToken, tokens.refreshToken)
         vault.activate(credentials)
         active = credentials
-        credentials to profile
+        credentials to profile.toPresentation()
     }
 
     override suspend fun register(email: String, password: String) =
@@ -186,30 +194,40 @@ internal class RetrofitFeatureRepository(
     }
 
     override suspend fun updateProfile(preferences: ProfilePreferences) =
-        authorized { it.createService(ProfilesApi::class.java).patchMe(preferences) }
+        authorized { it.createService(ProfilesApi::class.java).patchMe(preferences.toApi()) }.toPresentation()
     override suspend fun onboard(mode: ExperienceMode) =
-        authorized { it.createService(ProfilesApi::class.java).putOnboarding(Onboarding(mode)) }
-    override suspend fun risk() = authorized { it.createService(ProfilesApi::class.java).getRiskProfile() }
+        authorized { it.createService(ProfilesApi::class.java).putOnboarding(ApiOnboarding(mode.toApi())) }.toPresentation()
+    override suspend fun risk() =
+        authorized { it.createService(ProfilesApi::class.java).getRiskProfile() }.toPresentation()
     override suspend fun assess(answers: RiskAnswers) =
-        authorized { it.createService(ProfilesApi::class.java).putRiskProfile(answers) }
+        authorized { it.createService(ProfilesApi::class.java).putRiskProfile(answers.toApi()) }.toPresentation()
 
-    override suspend fun markets() = authorized { it.createService(MarketApi::class.java).listMarkets() }
-    override suspend fun instruments() = authorized { it.createService(MarketApi::class.java).listInstruments() }
-    override suspend fun instrument(id: String) = authorized { it.createService(MarketApi::class.java).getInstrument(id) }
-    override suspend fun quote(id: String) = authorized { it.createService(MarketApi::class.java).getInstrumentQuote(id) }
+    override suspend fun markets() =
+        authorized { it.createService(MarketApi::class.java).listMarkets() }.map { it.toPresentation() }
+    override suspend fun instruments() =
+        authorized { it.createService(MarketApi::class.java).listInstruments() }.map { it.toPresentation() }
+    override suspend fun instrument(id: String) =
+        authorized { it.createService(MarketApi::class.java).getInstrument(id) }.toPresentation()
+    override suspend fun quote(id: String) =
+        authorized { it.createService(MarketApi::class.java).getInstrumentQuote(id) }.toPresentation()
     override suspend fun candles(id: String, interval: CandleInterval) =
-        authorized { it.createService(MarketApi::class.java).getInstrumentCandles(id, interval) }
+        authorized { it.createService(MarketApi::class.java).getInstrumentCandles(id, interval.toApi()) }.toPresentation()
 
-    override suspend fun overview() = authorized { it.createService(PortfolioApi::class.java).getPortfolioOverview() }
-    override suspend fun positions() = authorized { it.createService(PortfolioApi::class.java).listPortfolioPositions() }
-    override suspend fun transactions() = authorized { it.createService(PortfolioApi::class.java).listPortfolioTransactions() }
+    override suspend fun overview() =
+        authorized { it.createService(PortfolioApi::class.java).getPortfolioOverview() }.toPresentation()
+    override suspend fun positions() =
+        authorized { it.createService(PortfolioApi::class.java).listPortfolioPositions() }.map { it.toPresentation() }
+    override suspend fun transactions() =
+        authorized { it.createService(PortfolioApi::class.java).listPortfolioTransactions() }.map { it.toPresentation() }
     override suspend fun trade(request: TransactionRequest) =
-        authorized { it.createService(PortfolioApi::class.java).createPortfolioTransaction(request) }
+        authorized { it.createService(PortfolioApi::class.java).createPortfolioTransaction(request.toApi()) }.toPresentation()
 
-    override suspend fun conversations() = authorized { it.createService(AssistantApi::class.java).listConversations() }
+    override suspend fun conversations() =
+        authorized { it.createService(AssistantApi::class.java).listConversations() }.map { it.toPresentation() }
     override suspend fun conversation(request: ConversationRequest) =
-        authorized { it.createService(AssistantApi::class.java).createConversation(request) }
-    override suspend fun messages(id: UUID) = authorized { it.createService(AssistantApi::class.java).listChatMessages(id) }
+        authorized { it.createService(AssistantApi::class.java).createConversation(request.toApi()) }.toPresentation()
+    override suspend fun messages(id: UUID) =
+        authorized { it.createService(AssistantApi::class.java).listChatMessages(id) }.map { it.toPresentation() }
     override suspend fun send(id: UUID, request: ChatRequest) =
-        authorized { it.createService(AssistantApi::class.java).postChatMessage(id, request) }
+        authorized { it.createService(AssistantApi::class.java).postChatMessage(id, request.toApi()) }.toPresentation()
 }

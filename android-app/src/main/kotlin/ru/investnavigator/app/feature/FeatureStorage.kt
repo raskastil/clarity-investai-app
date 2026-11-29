@@ -20,8 +20,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import ru.investnavigator.api.infrastructure.Serializer
-import ru.investnavigator.api.models.ChatRequest
-import ru.investnavigator.api.models.TransactionRequest
+import ru.investnavigator.api.models.ChatRequest as ApiChatRequest
+import ru.investnavigator.api.models.TransactionRequest as ApiTransactionRequest
 
 private val Context.featurePreferences by preferencesDataStore("invest_feature_settings")
 
@@ -72,6 +72,13 @@ internal class DataStoreFeatureSettings(context: Context) : FeatureSettings {
 
 internal data class PendingMessage(val conversationId: UUID, val request: ChatRequest)
 
+// Keep the encrypted recovery JSON compatible with vaults written before the UI models existed.
+internal data class StoredPendingMessage(val conversationId: UUID, val request: ApiChatRequest) {
+    fun toPresentation() = PendingMessage(conversationId, request.toPresentation())
+}
+
+internal fun PendingMessage.toStored() = StoredPendingMessage(conversationId, request.toApi())
+
 internal interface FeatureVault {
     suspend fun active(): Credentials?
     suspend fun demo(): Credentials?
@@ -113,16 +120,16 @@ internal class KeystoreFeatureVault(context: Context) : FeatureVault {
     }
 
     override suspend fun pendingMessage(owner: UUID) =
-        access { read("$owner.message", PendingMessage::class.java) }
+        access { read("$owner.message", StoredPendingMessage::class.java)?.toPresentation() }
 
     override suspend fun saveMessage(owner: UUID, message: PendingMessage?) =
-        access { write("$owner.message", message) }
+        access { write("$owner.message", message?.toStored()) }
 
     override suspend fun pendingTrade(owner: UUID) =
-        access { read("$owner.trade", TransactionRequest::class.java) }
+        access { read("$owner.trade", ApiTransactionRequest::class.java)?.toPresentation() }
 
     override suspend fun saveTrade(owner: UUID, request: TransactionRequest?) =
-        access { write("$owner.trade", request) }
+        access { write("$owner.trade", request?.toApi()) }
 
     private suspend fun <T> access(block: () -> T): T = withContext(Dispatchers.IO) {
         synchronized(lock, block)

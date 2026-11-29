@@ -15,7 +15,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import ru.investnavigator.api.models.*
 import ru.investnavigator.app.R
 
 private enum class AuthPage(val title: Int) {
@@ -308,7 +307,7 @@ internal fun ProfileScreen(state: FeatureState, model: FeatureViewModel, interes
                     ThemePreference.DARK -> R.string.feature_theme_dark
                 }
                 FilterChip(
-                    selected = theme == (profile.preferences?.theme ?: ThemePreference.SYSTEM),
+                    selected = theme == (profile.theme ?: ThemePreference.SYSTEM),
                     enabled = !state.busy,
                     label = { Text(stringResource(label)) },
                     modifier = Modifier.testTag("theme_${theme.name.lowercase()}"),
