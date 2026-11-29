@@ -31,7 +31,9 @@ fun Route.installMarketRoutes(
         get {
             val demo = resolveDemo(call) ?: return@get
             val id = call.marketInstrumentId(respondError) ?: return@get
-            val instrument = withContext(Dispatchers.IO) { service.instrument(demo, id) }
+            val instrument = withContext(Dispatchers.IO) {
+                service.instrument(demo, id)?.copy(quantityIncrement = service.quantityIncrement(demo, id)?.text())
+            }
             if (instrument == null) respondError(call, HttpStatusCode.NotFound, "not_found")
             else call.respond(instrument)
         }

@@ -26,7 +26,7 @@ internal fun PortfolioScreen(
 ) {
     val profile = checkNotNull(state.profile)
     LaunchedEffect(profile.id) { model.portfolio() }
-    FeatureColumn(R.string.feature_portfolio, "portfolio_screen") {
+    FeatureColumn(R.string.feature_main_portfolio, "portfolio_screen") {
         Text(stringResource(if (profile.demo) R.string.feature_demo_label else R.string.feature_account_label))
         ActionStatus(state)
         state.pendingTrade?.let { request ->
@@ -43,9 +43,11 @@ internal fun PortfolioScreen(
                 Text(moneyText(overview.openValue), Modifier.testTag("portfolio_value"),
                     style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                 Text(stringResource(R.string.feature_unrealized,
-                    moneyText(overview.unrealizedGain), decimalText(overview.unrealizedPercent)))
+                    signed(overview.unrealizedGain.amount, moneyText(overview.unrealizedGain)),
+                    signed(overview.unrealizedPercent, decimalText(overview.unrealizedPercent))))
                 Text(stringResource(R.string.feature_cost_basis, moneyText(overview.costBasis)))
-                Text(stringResource(R.string.feature_realized, moneyText(overview.realizedGain)))
+                Text(stringResource(R.string.feature_realized,
+                    signed(overview.realizedGain.amount, moneyText(overview.realizedGain))))
                 overview.coverage?.let { coverage ->
                     Text(stringResource(R.string.feature_coverage, coverage.pricedPositions, coverage.totalPositions))
                 }
@@ -75,8 +77,16 @@ internal fun PortfolioScreen(
                         modifier = Modifier.fillMaxWidth().testTag("holding_${position.instrument.id}")) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(position.instrument.name, style = MaterialTheme.typography.titleMedium)
+                            val value = when (position.valuationStatus) {
+                                Position.ValuationStatus.MISSING_QUOTE -> stringResource(R.string.feature_valuation_missing_quote)
+                                Position.ValuationStatus.MISSING_VALUATION_FX -> stringResource(R.string.feature_valuation_missing_fx)
+                                else -> moneyText(position.value)
+                            }
                             Text(stringResource(R.string.feature_holding_summary, position.instrument.symbol,
-                                decimalText(position.quantity), moneyText(position.value)))
+                                decimalText(position.quantity), value))
+                            if (position.costBasisAvailable == false) {
+                                Text(stringResource(R.string.feature_valuation_missing_cost))
+                            }
                             position.fxEvidence?.let { SourceLine(it.source) }
                         }
                     }
@@ -175,6 +185,9 @@ internal fun TradeScreen(
         ResultBlock(result, { model.instrument(id, true) }) { (instrument, quote) ->
             Text(stringResource(R.string.feature_instrument_title, instrument.symbol, instrument.name))
             Text(stringResource(R.string.feature_educational_trade))
+            instrument.quantityIncrement?.let { step ->
+                Text(stringResource(R.string.feature_quantity_step, decimalText(step)))
+            }
             val owned = state.portfolio.value?.positions?.firstOrNull { it.instrument.id == id }?.quantity
                 ?: "0".takeIf { state.portfolio.value != null }
             if (side == TradeSide.SELL) {
@@ -221,7 +234,9 @@ internal fun TradeScreen(
                             confirm = false
                             model.submitTrade(request, done)
                             requestId = UUID.randomUUID().toString()
-                        }, modifier = Modifier.testTag("trade_confirm")) { Text(stringResource(R.string.feature_confirm)) }
+                        }, modifier = Modifier.testTag("trade_confirm")) {
+                            Text(stringResource(if (side == TradeSide.BUY) R.string.feature_record_buy else R.string.feature_record_sell))
+                        }
                     },
                 )
             }

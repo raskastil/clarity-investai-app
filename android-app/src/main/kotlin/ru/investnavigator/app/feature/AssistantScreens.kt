@@ -111,7 +111,7 @@ private fun MessageCard(
     FeatureCard {
         Text(stringResource(if (message.role == ChatMessage.Role.USER) R.string.feature_chat_user else R.string.feature_assistant),
             style = MaterialTheme.typography.labelLarge)
-        Text(message.text, Modifier.testTag("message_${message.id}"))
+        Text(message.answerText ?: message.text, Modifier.testTag("message_${message.id}"))
         message.warnings.orEmpty().forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
         message.source?.let { SourceLine(it) }
         val evidence = message.evidence.orEmpty()
@@ -136,21 +136,36 @@ private fun MessageCard(
                 ChatEvidence.Kind.QUOTE -> R.string.feature_evidence_quote
                 ChatEvidence.Kind.CANDLE -> R.string.feature_evidence_chart
                 ChatEvidence.Kind.PORTFOLIO -> R.string.feature_evidence_portfolio
-                ChatEvidence.Kind.FX -> R.string.feature_evidence_fx
             }
             Column(Modifier.testTag("chat_evidence_${entry.id}")) {
                 Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
                 SourceLine(entry.source)
+                Text(stringResource(evidencePeriod(entry.period)), style = MaterialTheme.typography.bodySmall)
+                if (entry.from != null && entry.through != null) {
+                    Text(stringResource(R.string.feature_evidence_range, entry.from.toString(), entry.through.toString()),
+                        style = MaterialTheme.typography.bodySmall)
+                }
                 val target = entry.instrumentId
                 when {
                     target != null -> TextButton(onClick = { instrument(target) }) {
                         Text(stringResource(R.string.feature_open_instrument))
                     }
-                    entry.kind == ChatEvidence.Kind.PORTFOLIO || entry.kind == ChatEvidence.Kind.FX ->
+                    entry.kind == ChatEvidence.Kind.PORTFOLIO ->
                         TextButton(onClick = portfolio) { Text(stringResource(R.string.feature_open_portfolio)) }
                 }
             }
         }
+        message.questions.orEmpty().forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
         Text(dateText(message.timestamp), style = MaterialTheme.typography.bodySmall)
     }
+}
+
+private fun evidencePeriod(period: ChatEvidence.Period) = when (period) {
+    ChatEvidence.Period.POINT_IN_TIME -> R.string.feature_evidence_point
+    ChatEvidence.Period.PREVIOUS_CLOSE -> R.string.feature_evidence_previous
+    ChatEvidence.Period.ROLLING_24H -> R.string.feature_evidence_rolling
+    ChatEvidence.Period.COMPLETED_DAILY_SESSIONS -> R.string.feature_evidence_daily
+    ChatEvidence.Period.PRICED_ALLOCATION -> R.string.feature_evidence_allocation
+    ChatEvidence.Period.PRICED_POSITION_WEIGHTS -> R.string.feature_evidence_weights
+    ChatEvidence.Period.ASSESSMENT -> R.string.feature_evidence_assessment
 }

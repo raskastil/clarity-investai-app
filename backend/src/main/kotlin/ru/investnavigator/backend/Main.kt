@@ -20,19 +20,23 @@ import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
 import io.ktor.server.routing.get
-import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.CancellationException
 import ru.investnavigator.api.infrastructure.Serializer
 import ru.investnavigator.api.models.Health
-import ru.investnavigator.backend.assistant.assistantRoutes
-import ru.investnavigator.backend.auth.SessionStore
-import ru.investnavigator.backend.auth.profileRoutes
-import ru.investnavigator.backend.market.SyntheticMarket
-import ru.investnavigator.backend.market.marketRoutes
-import ru.investnavigator.backend.portfolio.portfolioRoutes
+import ru.investnavigator.backend.assistant.full.AssistantJdbcStore
+import ru.investnavigator.backend.assistant.full.AssistantMode
+import ru.investnavigator.backend.assistant.full.AssistantOwner
+import ru.investnavigator.backend.assistant.full.AssistantService
+import ru.investnavigator.backend.assistant.full.assistantRoutes
+import ru.investnavigator.backend.auth.full.AccountFault
+import ru.investnavigator.backend.auth.full.AccountsFeature
+import ru.investnavigator.backend.auth.full.accountRoutes
+import ru.investnavigator.backend.market.full.MarketService
+import ru.investnavigator.backend.market.full.installMarketRoutes
+import ru.investnavigator.backend.portfolio.full.EligibleInstrument
+import ru.investnavigator.backend.portfolio.full.PortfolioMarket
 import java.sql.SQLException
-import java.util.UUID
 
 fun main() {
     val host = System.getenv("INVEST_HOST") ?: "127.0.0.1"
@@ -46,18 +50,36 @@ fun main() {
     }
 }
 
-internal fun Application.investApp(database: Database) {
-    val market = SyntheticMarket(database)
-    val sessions = SessionStore(database)
+internal fun Application.investApp(database: Database, config: FeatureConfig = FeatureConfig()) {
+    val dataSource = database.dataSource
+    val market = MarketService(dataSource, config.market)
+    val history = AssistantJdbcStore(dataSource)
+    val accounts = AccountsFeature(
+        dataSource,
+        PortfolioMarket(
+            eligibleInstrument = { synthetic, id ->
+                val instrument = market.instrument(synthetic, id)
+                val increment = market.quantityIncrement(synthetic, id)
+                if (instrument != null && increment != null) EligibleInstrument(instrument, increment) else null
+            },
+            quote = market::quote,
+            datedFx = market::fx,
+            source = market::portfolioSource,
+        ),
+        mailer = config.mailer,
+        educationalMarketMode = config.syntheticMarket,
+        resetAssistantHistory = { connection, ownerId ->
+            history.clearDemoHistory(connection, AssistantOwner(ownerId, AssistantMode.BEGINNER, demo = true))
+        },
+    )
+    val assistant = AssistantService(history, AssistantData(market, accounts, config.syntheticMarket), config.assistant)
     val contract = asset("openapi.yaml")
     val docs = asset("api-docs.html")
     val swaggerCss = asset("META-INF/resources/webjars/swagger-ui/5.20.0/swagger-ui.css")
     val swaggerJs = asset("META-INF/resources/webjars/swagger-ui/5.20.0/swagger-ui-bundle.js")
 
     intercept(ApplicationCallPipeline.Plugins) {
-        val requestId = parseUuid(call.request.headers[requestIdHeader]) ?: UUID.randomUUID()
-        call.attributes.put(requestIdKey, requestId)
-        call.response.header(requestIdHeader, requestId.toString())
+        call.ensureRequestId()
         if (call.request.path().startsWith("/v1/")) {
             call.response.header(HttpHeaders.CacheControl, "no-store")
         }
@@ -65,11 +87,8 @@ internal fun Application.investApp(database: Database) {
 
     install(ContentNegotiation) { register(ContentType.Application.Json, GsonConverter(Serializer.gson)) }
     install(StatusPages) {
-        exception<ApiFailure> { call, error ->
-            if (error.status == HttpStatusCode.Unauthorized) {
-                call.response.header(HttpHeaders.WWWAuthenticate, "Bearer")
-            }
-            call.sendError(error.status, error.code, error.message)
+        exception<AccountFault> { call, error ->
+            call.sendError(error.status, error.code, requireNotNull(error.message))
         }
         exception<BadRequestException> { call, _ ->
             call.sendError(HttpStatusCode.BadRequest, "invalid_request", "Проверьте данные запроса.")
@@ -82,7 +101,7 @@ internal fun Application.investApp(database: Database) {
         }
         exception<Exception> { call, error ->
             if (error is CancellationException) throw error
-            this@investApp.environment.log.error("Request failed: {}", call.attributes[requestIdKey], error)
+            this@investApp.environment.log.error("Request {} failed ({})", call.ensureRequestId(), error.javaClass.simpleName)
             call.sendError(HttpStatusCode.InternalServerError, "internal_error", "Не удалось выполнить запрос.")
         }
     }
@@ -108,12 +127,26 @@ internal fun Application.investApp(database: Database) {
         get("/docs/assets/swagger-ui-bundle.js") {
             call.respondBytes(swaggerJs, ContentType.parse("application/javascript"))
         }
-        route("/v1") {
-            profileRoutes(sessions)
-            marketRoutes(sessions, market)
-            portfolioRoutes(sessions, database)
-            assistantRoutes(sessions, database)
-        }
+        accountRoutes(accounts)
+        installMarketRoutes(
+            market,
+            resolveDemo = { accounts.requireOwner(it).syntheticDataset },
+            respondError = { call, status, code ->
+                val message = if (status == HttpStatusCode.NotFound) "Инструмент не найден." else "Проверьте данные запроса."
+                call.sendError(status, code, message)
+            },
+        )
+        assistantRoutes(
+            assistant,
+            requireOwner = { call ->
+                val owner = accounts.requireOwner(call)
+                AssistantOwner(
+                    owner.id, AssistantMode.valueOf(owner.mode.name), owner.demo,
+                    remoteModelEntitled = !owner.demo && owner.id in config.remoteModelOwners,
+                    portfolioRemoteOptIn = owner.allowExternalModels,
+                )
+            },
+        )
     }
 }
 

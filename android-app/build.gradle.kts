@@ -4,7 +4,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val demoApiUrl = providers.gradleProperty("demoApiUrl").orElse("http://10.0.2.2:8080/")
+val demoApiUrl = providers.gradleProperty("demoApiUrl").orElse("http://10.0.2.2:18080/")
 
 android {
     namespace = "ru.investnavigator.app"

@@ -136,11 +136,13 @@ internal class ProfileStore(
         }
     }
 
-    fun risk(owner: CurrentOwner): RiskProfile = dataSource.connection.use { db ->
-        db.query("SELECT risk_level, risk_version, risk_assessed_at FROM demo_owner WHERE id = ?", owner.id) {
+    fun risk(owner: CurrentOwner): RiskProfile = assessedRisk(owner.id)
+        ?: throw AccountFault(HttpStatusCode.NotFound, "not_found", "Учебный профиль риска ещё не рассчитан.")
+
+    fun assessedRisk(ownerId: UUID): RiskProfile? = dataSource.connection.use { db ->
+        db.query("SELECT risk_level, risk_version, risk_assessed_at FROM demo_owner WHERE id = ?", ownerId) {
             if (!it.next()) unauthorized()
-            val level = it.getString("risk_level")
-                ?: throw AccountFault(HttpStatusCode.NotFound, "not_found", "Учебный профиль риска ещё не рассчитан.")
+            val level = it.getString("risk_level") ?: return@query null
             RiskProfile(parseEnum(level), it.instant("risk_assessed_at")?.utc(), it.getString("risk_version"))
         }
     }

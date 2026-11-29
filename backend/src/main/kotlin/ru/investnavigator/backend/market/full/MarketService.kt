@@ -12,10 +12,12 @@ import ru.investnavigator.api.models.MarketCapabilities
 import ru.investnavigator.api.models.Money
 import ru.investnavigator.api.models.Quote
 import ru.investnavigator.api.models.QuoteUnavailableReason
+import ru.investnavigator.api.models.SourceKind
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.Duration
 import java.time.LocalDate
+import java.time.ZoneOffset
 import javax.sql.DataSource as JdbcDataSource
 
 interface MarketLookup {
@@ -61,6 +63,14 @@ class MarketService(
     private val krakenById = krakenPairs.associateBy { it.instrument.id }
     private val catalog = (moexListings.map { it.instrument } + krakenPairs.map { it.instrument })
         .associateBy { it.id }
+
+    fun portfolioSource(synthetic: Boolean): DataSource =
+        if (synthetic) demoMarket.source() else DataSource(
+            kind = SourceKind.EXCHANGE,
+            name = "Рыночная оценка портфеля",
+            timestamp = clock.instant().atOffset(ZoneOffset.UTC),
+            freshness = MarketStatus.UNAVAILABLE.wireValue,
+        )
 
     fun markets(demo: Boolean): List<Market> = if (demo) demoMarket.markets() else listOf(
         Market("MOEX", "Московская биржа", MarketCapabilities(config.moexQuotesEnabled, config.moexHistoryEnabled, false)),

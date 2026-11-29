@@ -4,6 +4,8 @@ import com.google.gson.JsonObject
 import com.google.gson.reflect.TypeToken
 import io.ktor.http.HttpStatusCode
 import ru.investnavigator.api.models.Allocation
+import ru.investnavigator.api.models.DataSource as MarketSource
+import ru.investnavigator.api.models.FreshnessStatus
 import ru.investnavigator.api.models.FxEvidence
 import ru.investnavigator.api.models.Instrument
 import ru.investnavigator.api.models.InstrumentKind
@@ -38,6 +40,8 @@ import java.time.temporal.ChronoUnit.MICROS
 import java.util.HexFormat
 import java.util.UUID
 import javax.sql.DataSource
+
+internal data class PortfolioValuation(val overview: Overview, val pricedPositions: Map<String, Money>)
 
 internal class PortfolioStore(
     private val dataSource: DataSource,
@@ -147,7 +151,9 @@ internal class PortfolioStore(
         return entries.map(valuation::apply).asReversed()
     }
 
-    fun overview(owner: CurrentOwner): Overview {
+    fun overview(owner: CurrentOwner): Overview = valuation(owner).overview
+
+    fun valuation(owner: CurrentOwner): PortfolioValuation {
         val (base, projection) = project(owner)
         val positions = positions(owner.syntheticDataset, base, projection)
         val priced = positions.filter { it.value != null }
@@ -171,10 +177,20 @@ internal class PortfolioStore(
                 add(PortfolioInsight("missing_realized_fx", "Не рассчитан результат продаж: ${projection.uncoveredSales}."))
             }
         }
-        return Overview(
+        val source = if (owner.syntheticDataset || priced.isEmpty()) {
+            market.source(owner.syntheticDataset)
+        } else {
+            priced.flatMap { it.sources }
+                .minWith(compareBy({ -freshnessSeverity(it.freshness) }, { it.timestamp }))
+        }
+        val overview = Overview(
             marketValue.money(base), knownCost.money(base), gain.money(base), percent(gain, coveredCost),
-            projection.realized.money(base), allocation, market.source(owner.syntheticDataset),
+            projection.realized.money(base), allocation, source,
             PortfolioCoverage(priced.size, positions.size), insights,
+        )
+        return PortfolioValuation(
+            overview,
+            priced.associate { it.holding.instrument.id to requireNotNull(it.value).money(base) },
         )
     }
 
@@ -207,7 +223,7 @@ internal class PortfolioStore(
                 holding.cost == null -> ValuationStatus.MISSING_HISTORICAL_FX
                 else -> ValuationStatus.PRICED
             }
-            MarkedPosition(holding, holding.cost, value, conversion, status)
+            MarkedPosition(holding, holding.cost, value, conversion, status, quote?.source)
         }
 
     private fun readSnapshot(ownerId: UUID): Pair<String, List<LedgerEntry>> = dataSource.transaction { db ->
@@ -297,7 +313,10 @@ private class MarkedPosition(
     val value: BigDecimal?,
     private val conversion: Conversion?,
     val status: ValuationStatus,
+    quoteSource: MarketSource?,
 ) {
+    val sources = listOfNotNull(quoteSource, conversion?.evidence?.source)
+
     fun wire(base: String): JsonObject {
         val position = Position(
             holding.instrument, holding.quantity.decimal(), (cost ?: BigDecimal.ZERO).money(base),
@@ -308,6 +327,13 @@ private class MarkedPosition(
             if (cost == null) addProperty("costBasisAvailable", false)
         }
     }
+}
+
+private fun freshnessSeverity(freshness: FreshnessStatus?): Int = when (freshness) {
+    FreshnessStatus.FRESH, FreshnessStatus.SNAPSHOT -> 0
+    FreshnessStatus.DELAYED -> 1
+    FreshnessStatus.STALE -> 2
+    FreshnessStatus.UNAVAILABLE, null -> 3
 }
 
 private class LedgerProjection(

@@ -8,8 +8,7 @@ import org.flywaydb.core.Flyway
 import java.sql.Connection
 import java.sql.PreparedStatement
 import java.sql.ResultSet
-import java.time.OffsetDateTime
-import java.time.ZoneOffset
+import javax.sql.DataSource
 
 internal class Database(url: String, user: String, password: String) : AutoCloseable {
     private val pool = HikariDataSource(HikariConfig().apply {
@@ -19,6 +18,7 @@ internal class Database(url: String, user: String, password: String) : AutoClose
         maximumPoolSize = 6
         connectionTimeout = 3_000
     })
+    val dataSource: DataSource get() = pool
 
     init {
         try {
@@ -32,22 +32,6 @@ internal class Database(url: String, user: String, password: String) : AutoClose
     suspend fun <T> read(block: (Connection) -> T): T =
         withContext(Dispatchers.IO) { pool.connection.use(block) }
 
-    suspend fun <T> transaction(block: (Connection) -> T): T = read { connection ->
-        connection.autoCommit = false
-        try {
-            val result = block(connection)
-            connection.commit()
-            result
-        } catch (error: Throwable) {
-            try {
-                connection.rollback()
-            } catch (rollbackError: Exception) {
-                error.addSuppressed(rollbackError)
-            }
-            throw error
-        }
-    }
-
     override fun close() = pool.close()
 }
 
@@ -55,9 +39,6 @@ private fun Connection.statement(sql: String, parameters: Array<out Any?>): Prep
     prepareStatement(sql).apply {
         parameters.forEachIndexed { index, value -> setObject(index + 1, value) }
     }
-
-internal fun Connection.update(sql: String, vararg parameters: Any?): Int =
-    statement(sql, parameters).use { it.executeUpdate() }
 
 internal fun <T> Connection.rows(sql: String, vararg parameters: Any?, map: (ResultSet) -> T): List<T> =
     statement(sql, parameters).use { statement ->
@@ -67,6 +48,3 @@ internal fun <T> Connection.rows(sql: String, vararg parameters: Any?, map: (Res
             }
         }
     }
-
-internal fun ResultSet.utc(column: String): OffsetDateTime =
-    getObject(column, OffsetDateTime::class.java).withOffsetSameInstant(ZoneOffset.UTC)

@@ -184,14 +184,27 @@ internal class AccountStore(
             """.trimIndent(),
             digest, now, digest, now,
         ) {
-            if (!it.next()) return@query null
-            val demo = it.getString("owner_type") == "DEMO"
-            CurrentOwner(
-                it.ownerId(), ExperienceMode.valueOf(it.getString("mode")), demo,
-                it.getString("base_currency"), it.getBoolean("allow_external_models"),
-                demo || educationalMarketMode, it.getObject("session_id", UUID::class.java),
-            )
+            if (it.next()) it.currentOwner() else null
         }
+    }
+
+    fun findOwner(id: UUID): CurrentOwner? = dataSource.connection.use { db ->
+        db.query(
+            """
+            SELECT id, mode, owner_type, base_currency, allow_external_models, NULL::uuid AS session_id
+            FROM demo_owner WHERE id = ?
+            """.trimIndent(),
+            id,
+        ) { if (it.next()) it.currentOwner() else null }
+    }
+
+    private fun ResultSet.currentOwner(): CurrentOwner {
+        val demo = getString("owner_type") == "DEMO"
+        return CurrentOwner(
+            ownerId(), ExperienceMode.valueOf(getString("mode")), demo,
+            getString("base_currency"), getBoolean("allow_external_models"),
+            demo || educationalMarketMode, getObject("session_id", UUID::class.java),
+        )
     }
 
     private class Credentials(val ownerId: UUID, val passwordHash: String)

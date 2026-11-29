@@ -17,6 +17,8 @@ import io.ktor.server.routing.route
 import io.ktor.utils.io.readRemaining
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.readByteArray
+import ru.investnavigator.backend.ensureRequestId
+import ru.investnavigator.backend.sendError
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.util.UUID
@@ -76,7 +78,7 @@ private suspend fun ApplicationCall.assistantRequest(
     respondError: suspend (ApplicationCall, AssistantException) -> Unit,
     action: suspend ApplicationCall.(AssistantOwner) -> Unit,
 ) {
-    ensureAssistantRequestId()
+    ensureRequestId()
     try {
         val owner = requireOwner(this)
         if (request.queryParameters.names().isNotEmpty()) invalidAssistantRequest()
@@ -132,13 +134,5 @@ private suspend fun ApplicationCall.respondAssistant(body: Any, status: HttpStat
 }
 
 private suspend fun respondAssistantError(call: ApplicationCall, failure: AssistantException) {
-    val requestId = call.ensureAssistantRequestId()
-    call.respondAssistant(mapOf("code" to failure.code, "message" to failure.message, "requestId" to requestId), failure.status)
-}
-
-private fun ApplicationCall.ensureAssistantRequestId(): String {
-    response.headers["X-Request-ID"]?.let { return it }
-    val requestId = request.headers["X-Request-ID"]?.takeIf(canonicalUuid::matches) ?: UUID.randomUUID().toString()
-    response.headers.append("X-Request-ID", requestId)
-    return requestId
+    call.sendError(failure.status, failure.code, failure.message)
 }

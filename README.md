@@ -1,78 +1,40 @@
 # ИнвестНавигатор
 
-Учебное Android-приложение на русском языке. Демо открывает портфель из четырёх
-позиций. В карточке SBER доступны график и вопрос учебному ассистенту. Котировка,
-дневные свечи и ответ используют синтетический снимок от
-`2026-10-30T15:40:00Z` (18:40 МСК). Режим «Новичок» показывает линию цен
-закрытия, а «Профи» показывает дневные свечи. Режим оформления соответствует
-настройке системы. Под графиком можно раскрыть текстовые данные.
+Учебное Android-приложение на русском языке. В демо открывается портфель из
+четырёх позиций, карточка SBER с графиком и ассистент с источниками ответа.
+Отдельный аккаунт подтверждается по электронной почте и начинает с пустого
+портфеля. Сделки в обоих режимах записываются в учебный журнал.
 
-## Подготовка
+## Быстрый запуск в WSL или Linux
 
-- JDK 17. Проверено на Zulu 17.0.15+6. В CI и образе закреплён Temurin 17.0.15+6.
-- Gradle Wrapper 8.11.1, Android Gradle Plugin 8.9.2 и Kotlin 2.1.21.
-- Android SDK Platform 35 и Build Tools 35.0.0. Укажите `ANDROID_HOME` либо
-  локальный `sdk.dir` в `local.properties`. Минимальная версия Android — 9 (API 28).
-- Docker Compose для локального стека либо отдельный PostgreSQL 18 для запуска API
-  без контейнеров.
-
-## API и база данных
+Понадобятся JDK 17, Docker Compose v2 и Python 3 для проверки API. Для Android
+установите SDK Platform 35, Build Tools 35.0.0 и Platform Tools. Укажите
+`JAVA_HOME` и `ANDROID_HOME`, либо укажите SDK в `local.properties`.
+Минимальная версия Android — 9 (API 28). Gradle Wrapper закрепляет Gradle 8.11.1.
+Сборка использует AGP 8.9.2 и Kotlin 2.1.21.
 
 ```bash
+docker compose config --quiet
 docker compose up --build -d
-curl --fail --retry 10 --retry-connrefused http://127.0.0.1:8080/health/ready
-python3 scripts/smoke-demo.py
+curl --fail --retry 10 --retry-connrefused http://127.0.0.1:18080/health/ready
+INVEST_SMOKE_URL=http://127.0.0.1:18080 python3 scripts/smoke-demo.py
+./gradlew :api-client:check :backend:check :android-app:testDebugUnitTest :android-app:assembleDebug
 ```
 
 | Сервис | Адрес на хосте |
 | --- | --- |
-| Ktor API | `http://127.0.0.1:8080` |
-| Интерактивный Swagger UI | `http://127.0.0.1:8080/docs` |
-| Исходный контракт | `http://127.0.0.1:8080/openapi.yaml` |
-| PostgreSQL | `127.0.0.1:5432` |
-| Mailpit | `http://127.0.0.1:8025` (SMTP `127.0.0.1:1025`) |
+| Ktor API | `http://127.0.0.1:18080` |
+| Swagger UI | `http://127.0.0.1:18080/docs` |
+| Контракт OpenAPI | `http://127.0.0.1:18080/openapi.yaml` |
+| PostgreSQL 18.6 | `127.0.0.1:5432` |
+| Mailpit 1.24.2 | `http://127.0.0.1:8025`, SMTP `127.0.0.1:1025` |
 
-В Swagger UI вызовите `POST /v1/demo/sessions` с режимом `BEGINNER` или `PRO`,
-затем вставьте `accessToken` через **Authorize**. Документация и TradingView
-Lightweight Charts загружают JS из локальной поставки. В демо сетевые вызовы
-Android идут к локальному API. Ссылка атрибуции TradingView открывается
-в системном браузере по нажатию.
+Для эмулятора, запущенного в Linux, выполните
+`adb install -r android-app/build/outputs/apk/debug/android-app-debug.apk`.
+Эмулятор обращается к API по `http://10.0.2.2:18080/`.
 
-Без Docker создайте базу и роль в своём локальном PostgreSQL, затем запустите API:
-
-```bash
-./gradlew -PbackendOnly=true :backend:installDist
-INVEST_JDBC_URL=jdbc:postgresql://127.0.0.1:55432/invest \
-  INVEST_DB_USER=invest INVEST_DB_PASSWORD=invest-local-only \
-  backend/build/install/backend/bin/backend
-```
-
-Миграции Flyway выполняются при запуске. Проба `/health/ready` проверяет
-подключение и наличие начальных данных. Используйте `INVEST_PORT`, чтобы
-изменить порт API. Compose по умолчанию сохраняет сессии, портфели и диалоги
-в именованном томе PostgreSQL. Mailpit подготовлен для этапа регистрации.
-
-## Android и установка
-
-```bash
-./gradlew :api-client:check :backend:check :android-app:assembleDebug
-adb install -r android-app/build/outputs/apk/debug/android-app-debug.apk
-```
-
-Эмулятор использует `http://10.0.2.2:8080/` для обращения к loopback хоста.
-Для устройства с USB-отладкой соберите APK для loopback устройства и настройте
-перенаправление через тот же хост, на котором доступен API:
-
-```bash
-./gradlew -PdemoApiUrl=http://127.0.0.1:8080/ :android-app:assembleDebug
-adb reverse tcp:8080 tcp:8080
-adb install -r android-app/build/outputs/apk/debug/android-app-debug.apk
-```
-
-В WSL для Linux-сборки укажите Linux JDK 17 и Linux SDK. Windows SDK содержит
-другие исполняемые файлы. Для установленного в Windows эмулятора используйте
-Windows ADB по полному пути. Локальный скрипт запуска API использует IPv4,
-чтобы WSL перенаправляла `127.0.0.1:8080` в Windows.
+Для WSL-сборки используйте Linux JDK и SDK. Если эмулятор запущен в Windows,
+устанавливайте APK через Windows ADB. Для нестандартного расположения SDK укажите путь к adb.exe.
 
 ```bash
 adb_win="$(wslpath -u "$(powershell.exe -NoProfile -Command '$env:LOCALAPPDATA' | tr -d '\r')")/Android/Sdk/platform-tools/adb.exe"
@@ -81,22 +43,88 @@ apk_win=$(wslpath -w "$PWD/android-app/build/outputs/apk/debug/android-app-debug
 "$adb_win" -s emulator-5554 install -r "$apk_win"
 ```
 
-Для сборки в Windows используйте `gradlew.bat`, Windows SDK
-(`C:\Users\Artem Vekshin\AppData\Local\Android\Sdk`) и JDK 17 как Gradle JDK.
-Установленный JBR 25 в `C:\Program Files\Android\Android Studio\jbr`
-слишком новый для Gradle 8.11.1.
+Для другого локального порта добавьте при сборке
+`-PdemoApiUrl=http://10.0.2.2:18081/` и запустите API с
+`INVEST_PORT=18081`. Для устройства с USB-отладкой соберите с
+`-PdemoApiUrl=http://127.0.0.1:18080/` и выполните `adb reverse tcp:18080 tcp:18080`
+на хосте с доступом к API.
 
-## Контракт и границы
+## Быстрый запуск в Windows PowerShell
 
-Источником для Retrofit-клиента и выдачи `/openapi.yaml` служит один и тот же
-[контракт OpenAPI](openapi/openapi.yaml). Даты API используют UTC,
-валюты — ISO 4217, денежные суммы, курсы и количества передаются десятичными
-строками. Ответы содержат `X-Request-ID`. Демо-токен ограничен своим владельцем.
+Используйте JDK 17, Windows Android SDK и Docker Desktop с Linux containers.
+Укажите Windows-пути в `JAVA_HOME` и `ANDROID_HOME`. Для сборки из Windows
+удобно хранить исходники на диске Windows.
 
-Профили, каталог, портфель, ассистент и Android имеют отдельные пакеты. Состояние
-реализации и проверки записаны в [журнале](docs/implementation-status.md).
-Зарезервированные операции помечены `x-implementation-status: planned`
-и возвращают `501` после требуемой проверки токена.
+```powershell
+docker compose config --quiet
+docker compose up --build -d
+curl.exe --fail --retry 10 --retry-connrefused http://127.0.0.1:18080/health/ready
+$env:INVEST_SMOKE_URL = 'http://127.0.0.1:18080'
+py -3 scripts/smoke-demo.py
+.\gradlew.bat :api-client:check :backend:check :android-app:testDebugUnitTest :android-app:assembleDebug
+$adb = Join-Path $env:ANDROID_HOME 'platform-tools\adb.exe'
+$apk = (Resolve-Path '.\android-app\build\outputs\apk\debug\android-app-debug.apk').Path
+& $adb devices
+& $adb -s emulator-5554 install -r $apk
+```
 
-- [Документация генератора Kotlin](https://openapi-generator.tech/docs/generators/kotlin/).
-- [TradingView Lightweight Charts 5.0](https://tradingview.github.io/lightweight-charts/docs/5.0).
+Откройте приложение и выберите демо или регистрацию. Для регистрации и
+сброса пароля скопируйте код из Mailpit в поле приложения. В Swagger UI
+вызовите `POST /v1/demo/sessions` с режимом `BEGINNER` или `PRO`, затем
+вставьте `accessToken` через **Authorize**. Swagger UI и TradingView Lightweight
+Charts используют ресурсы из локальной поставки.
+
+## Локальный API без Docker
+
+Создайте отдельную базу и роль в PostgreSQL. Запустите Mailpit на loopback,
+если требуется проверить аккаунты. Следующая команда собирает API без Android SDK.
+
+```bash
+./gradlew -PbackendOnly=true :backend:installDist
+INVEST_PORT=18080 INVEST_JDBC_URL=jdbc:postgresql://127.0.0.1:55432/invest \
+  INVEST_DB_USER=invest INVEST_DB_PASSWORD=invest-local-only \
+  INVEST_SMTP_HOST=127.0.0.1 INVEST_SMTP_PORT=1025 \
+  INVEST_SMTP_SECURITY=PLAIN INVEST_SMTP_FROM=invest-navigator@example.test \
+  backend/build/install/backend/bin/backend
+```
+
+В PowerShell задайте эти переменные через `$env:ИМЯ = "значение"` и запустите
+`backend\build\install\backend\bin\backend.bat`. Flyway применяет миграции
+на старте. Без `INVEST_SMTP_HOST` выдача почтовых кодов отключена. При
+необходимости укажите `INVEST_HOST` и `INVEST_PORT`. Compose хранит аккаунты,
+портфели и диалоги в томе PostgreSQL.
+
+## Источники данных и параметры размещения
+
+`MARKET_DATA_MODE=synthetic` действует по умолчанию для демо и аккаунтов.
+Дата среза — 30 октября 2026 в 18:40 МСК (`2026-10-30T15:40:00Z`).
+В API метка `SNAPSHOT` соответствует статусу DEMO и отображается как
+«Демо-данные». Другие состояния — `FRESH`, `DELAYED`, `STALE` и
+`UNAVAILABLE`. Размер сделки вводится в единицах инструмента. Например,
+у учебного SBER шаг 10 акций.
+
+`MARKET_DATA_MODE=live` включает реальные источники для аккаунтов. Демо
+продолжает использовать учебный срез. При отказе источника API сообщает
+состояние данных. Доступ к Kraken и Банку России отключается через
+`MARKET_KRAKEN=false` и `MARKET_CBR=false`. Возможности MOEX ISS доступны
+через `MARKET_MOEX_QUOTES=true` и `MARKET_MOEX_HISTORY=true` при подтверждённом
+праве использования и доступе к источнику.
+
+Ассистент по умолчанию строит ответы на сервере из проверенных источников.
+`ASSISTANT_PROVIDER=ollama` использует локальный Ollama, а
+`ASSISTANT_PROVIDER=openai-compatible` использует настроенный HTTPS-адрес.
+Для них задаются `ASSISTANT_PROVIDER_MODEL` и `ASSISTANT_PROVIDER_BASE_URL`.
+Для удалённого провайдера сервер задаёт `ASSISTANT_REMOTE_OWNER_IDS`, список
+UUID с правом на доступ. Передача допустимых агрегатов портфеля требует
+согласия в профиле. При сбое модели используется встроенный ответ.
+
+Для размещения за пределами локальной машины публикуйте API через HTTPS
+reverse proxy, задайте отдельные пароли базы и используйте SMTP TLS или
+STARTTLS. PostgreSQL и почтовую панель оставьте в закрытой сети. Пароли
+в Compose предназначены для локальной разработки. Debug APK использует
+локальный HTTP, для размещённого API требуется клиент с HTTPS-конфигурацией.
+
+[Контракт OpenAPI](openapi/openapi.yaml) используется для Kotlin Retrofit и
+выдаётся сервером по `/openapi.yaml`. Проверки, ограничения среды и нативные
+снимки описаны в [журнале реализации](docs/implementation-status.md).
+Автономный браузерный прототип доступен в [каталоге design](design/README.md).

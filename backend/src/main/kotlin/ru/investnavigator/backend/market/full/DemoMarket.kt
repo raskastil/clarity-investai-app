@@ -22,6 +22,11 @@ import java.time.ZoneOffset
 import javax.sql.DataSource
 
 internal class DemoMarket(private val dataSource: DataSource) {
+    fun source() = query("SELECT observed_at FROM synthetic_snapshot WHERE singleton") { rows ->
+        check(rows.next()) { "Missing synthetic snapshot" }
+        demoSource(rows.instant())
+    }
+
     fun markets(): List<Market> = query(
         """
         SELECT m.id, m.name, EXISTS (SELECT 1 FROM instrument i WHERE i.market_id = m.id) AS quotes,

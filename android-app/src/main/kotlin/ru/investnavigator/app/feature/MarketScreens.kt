@@ -121,7 +121,7 @@ internal fun SourceLine(source: DataSource) {
         FreshnessStatus.UNAVAILABLE -> R.string.feature_freshness_unavailable
         null -> if (source.kind == SourceKind.SYNTHETIC) R.string.feature_freshness_snapshot else R.string.feature_freshness_unknown
     }
-    Text(stringResource(R.string.feature_source_line, source.name, stringResource(label), dateText(source.timestamp)),
+    Text(stringResource(R.string.feature_source_line, source.name, stringResource(label), marketDateText(source.timestamp)),
         style = MaterialTheme.typography.bodySmall)
 }
 
@@ -186,10 +186,10 @@ internal fun InstrumentScreen(
             val enabled = state.capabilities?.portfolioWrites != false && !state.busy
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { trade(TradeSide.BUY) }, enabled = enabled, modifier = Modifier.weight(1f).testTag("trade_buy")) {
-                    Text(stringResource(R.string.feature_buy))
+                    Text(stringResource(R.string.feature_simulate_buy))
                 }
                 OutlinedButton(onClick = { trade(TradeSide.SELL) }, enabled = enabled, modifier = Modifier.weight(1f).testTag("trade_sell")) {
-                    Text(stringResource(R.string.feature_sell))
+                    Text(stringResource(R.string.feature_simulate_sell))
                 }
             }
             if (state.capabilities?.portfolioWrites == false) Text(stringResource(R.string.feature_trades_unavailable))

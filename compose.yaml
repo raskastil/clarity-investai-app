@@ -21,11 +21,18 @@ services:
       INVEST_JDBC_URL: jdbc:postgresql://postgres:5432/invest
       INVEST_DB_USER: invest
       INVEST_DB_PASSWORD: invest-local-only
+      MARKET_DATA_MODE: synthetic
+      INVEST_SMTP_HOST: mailpit
+      INVEST_SMTP_PORT: 1025
+      INVEST_SMTP_SECURITY: PLAIN
+      INVEST_SMTP_FROM: invest-navigator@example.test
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:18080:8080"
     depends_on:
       postgres:
         condition: service_healthy
+      mailpit:
+        condition: service_started
   mailpit:
     image: axllent/mailpit:v1.24.2
     ports:

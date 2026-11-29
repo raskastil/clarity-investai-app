@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: ИнвестНавигатор API
   version: 0.1.0
-  description: 'Локальный учебный API. Операции с x-implementation-status: planned зарезервированы для следующих этапов.'
+  description: Учебный API для демо-сессий, аккаунтов, рыночных данных, симулированного портфеля и ассистента.
 servers:
 - url: /
   description: Текущий локальный сервер
@@ -97,7 +97,6 @@ paths:
       - Auth
       operationId: register
       summary: Регистрация
-      x-implementation-status: planned
       security: []
       requestBody:
         required: true
@@ -113,8 +112,8 @@ paths:
               $ref: '#/components/headers/RequestId'
         '400':
           $ref: '#/components/responses/Error400'
-        '501':
-          $ref: '#/components/responses/Error501'
+        '503':
+          $ref: '#/components/responses/Error503'
         default:
           $ref: '#/components/responses/ApiError'
   /v1/auth/verify-email:
@@ -123,7 +122,6 @@ paths:
       - Auth
       operationId: verifyEmail
       summary: Подтверждение почты
-      x-implementation-status: planned
       security: []
       requestBody:
         required: true
@@ -139,8 +137,6 @@ paths:
               $ref: '#/components/headers/RequestId'
         '400':
           $ref: '#/components/responses/Error400'
-        '501':
-          $ref: '#/components/responses/Error501'
         default:
           $ref: '#/components/responses/ApiError'
   /v1/auth/resend-verification:
@@ -149,7 +145,6 @@ paths:
       - Auth
       operationId: resendVerification
       summary: Повтор письма
-      x-implementation-status: planned
       security: []
       requestBody:
         required: true
@@ -165,8 +160,8 @@ paths:
               $ref: '#/components/headers/RequestId'
         '400':
           $ref: '#/components/responses/Error400'
-        '501':
-          $ref: '#/components/responses/Error501'
+        '503':
+          $ref: '#/components/responses/Error503'
         default:
           $ref: '#/components/responses/ApiError'
   /v1/auth/login:
@@ -175,7 +170,6 @@ paths:
       - Auth
       operationId: login
       summary: Вход
-      x-implementation-status: planned
       security: []
       requestBody:
         required: true
@@ -195,8 +189,8 @@ paths:
                 $ref: '#/components/schemas/AuthTokens'
         '400':
           $ref: '#/components/responses/Error400'
-        '501':
-          $ref: '#/components/responses/Error501'
+        '401':
+          $ref: '#/components/responses/Error401'
         default:
           $ref: '#/components/responses/ApiError'
   /v1/auth/refresh:
@@ -205,7 +199,6 @@ paths:
       - Auth
       operationId: refreshAuth
       summary: Обновление токенов
-      x-implementation-status: planned
       security: []
       requestBody:
         required: true
@@ -225,8 +218,8 @@ paths:
                 $ref: '#/components/schemas/AuthTokens'
         '400':
           $ref: '#/components/responses/Error400'
-        '501':
-          $ref: '#/components/responses/Error501'
+        '401':
+          $ref: '#/components/responses/Error401'
         default:
           $ref: '#/components/responses/ApiError'
   /v1/auth/logout:
@@ -235,7 +228,6 @@ paths:
       - Auth
       operationId: logout
       summary: Выход
-      x-implementation-status: planned
       requestBody:
         required: true
         content:
@@ -252,8 +244,6 @@ paths:
           $ref: '#/components/responses/Error400'
         '401':
           $ref: '#/components/responses/Error401'
-        '501':
-          $ref: '#/components/responses/Error501'
         default:
           $ref: '#/components/responses/ApiError'
   /v1/auth/password/forgot:
@@ -262,7 +252,6 @@ paths:
       - Auth
       operationId: forgotPassword
       summary: Восстановление пароля
-      x-implementation-status: planned
       security: []
       requestBody:
         required: true
@@ -278,8 +267,8 @@ paths:
               $ref: '#/components/headers/RequestId'
         '400':
           $ref: '#/components/responses/Error400'
-        '501':
-          $ref: '#/components/responses/Error501'
+        '503':
+          $ref: '#/components/responses/Error503'
         default:
           $ref: '#/components/responses/ApiError'
   /v1/auth/password/reset:
@@ -288,7 +277,6 @@ paths:
       - Auth
       operationId: resetPassword
       summary: Смена забытого пароля
-      x-implementation-status: planned
       security: []
       requestBody:
         required: true
@@ -304,8 +292,6 @@ paths:
               $ref: '#/components/headers/RequestId'
         '400':
           $ref: '#/components/responses/Error400'
-        '501':
-          $ref: '#/components/responses/Error501'
         default:
           $ref: '#/components/responses/ApiError'
   /v1/demo/sessions:
@@ -410,7 +396,6 @@ paths:
       - Profiles
       operationId: patchMe
       summary: Изменить настройки профиля
-      x-implementation-status: planned
       requestBody:
         required: true
         content:
@@ -436,8 +421,6 @@ paths:
           $ref: '#/components/responses/Error400'
         '401':
           $ref: '#/components/responses/Error401'
-        '501':
-          $ref: '#/components/responses/Error501'
         default:
           $ref: '#/components/responses/ApiError'
   /v1/me/onboarding:
@@ -446,7 +429,6 @@ paths:
       - Profiles
       operationId: getOnboarding
       summary: Режим обучения
-      x-implementation-status: planned
       responses:
         '200':
           description: Успешный ответ.
@@ -459,8 +441,6 @@ paths:
                 $ref: '#/components/schemas/Onboarding'
         '401':
           $ref: '#/components/responses/Error401'
-        '501':
-          $ref: '#/components/responses/Error501'
         default:
           $ref: '#/components/responses/ApiError'
     put:
@@ -468,7 +448,6 @@ paths:
       - Profiles
       operationId: putOnboarding
       summary: Режим обучения
-      x-implementation-status: planned
       requestBody:
         required: true
         content:
@@ -489,8 +468,6 @@ paths:
           $ref: '#/components/responses/Error400'
         '401':
           $ref: '#/components/responses/Error401'
-        '501':
-          $ref: '#/components/responses/Error501'
         default:
           $ref: '#/components/responses/ApiError'
   /v1/me/risk-profile:
@@ -499,7 +476,6 @@ paths:
       - Profiles
       operationId: getRiskProfile
       summary: Профиль риска
-      x-implementation-status: planned
       responses:
         '200':
           description: Успешный ответ.
@@ -512,8 +488,8 @@ paths:
                 $ref: '#/components/schemas/RiskProfile'
         '401':
           $ref: '#/components/responses/Error401'
-        '501':
-          $ref: '#/components/responses/Error501'
+        '404':
+          $ref: '#/components/responses/Error404'
         default:
           $ref: '#/components/responses/ApiError'
     put:
@@ -521,7 +497,6 @@ paths:
       - Profiles
       operationId: putRiskProfile
       summary: Профиль риска
-      x-implementation-status: planned
       requestBody:
         required: true
         content:
@@ -542,8 +517,6 @@ paths:
           $ref: '#/components/responses/Error400'
         '401':
           $ref: '#/components/responses/Error401'
-        '501':
-          $ref: '#/components/responses/Error501'
         default:
           $ref: '#/components/responses/ApiError'
   /v1/markets:
@@ -879,10 +852,9 @@ paths:
       - Portfolio
       operationId: createPortfolioTransaction
       summary: Записать учебную сделку
-      description: Клиентский UUID сделки служит ключом идемпотентности в пределах владельца. В будущем продажа 20 SBER по
+      description: Клиентский UUID сделки служит ключом идемпотентности в пределах владельца. Продажа 20 SBER по
         260 RUB с нулевой комиссией даёт 400 RUB реализованного результата, оставляет 100 SBER и открытую стоимость портфеля
         243300 RUB.
-      x-implementation-status: planned
       requestBody:
         required: true
         content:
@@ -931,8 +903,10 @@ paths:
           $ref: '#/components/responses/Error400'
         '401':
           $ref: '#/components/responses/Error401'
-        '501':
-          $ref: '#/components/responses/Error501'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '422':
+          $ref: '#/components/responses/Error422'
         default:
           $ref: '#/components/responses/ApiError'
   /v1/chat/conversations:
@@ -941,7 +915,6 @@ paths:
       - Assistant
       operationId: listConversations
       summary: Список учебных диалогов
-      x-implementation-status: planned
       responses:
         '200':
           description: Успешный ответ.
@@ -956,8 +929,10 @@ paths:
                   $ref: '#/components/schemas/Conversation'
         '401':
           $ref: '#/components/responses/Error401'
-        '501':
-          $ref: '#/components/responses/Error501'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '503':
+          $ref: '#/components/responses/Error503'
         default:
           $ref: '#/components/responses/ApiError'
     post:
@@ -965,7 +940,6 @@ paths:
       - Assistant
       operationId: createConversation
       summary: Создать учебный диалог
-      x-implementation-status: planned
       requestBody:
         required: true
         content:
@@ -988,8 +962,8 @@ paths:
           $ref: '#/components/responses/Error400'
         '401':
           $ref: '#/components/responses/Error401'
-        '501':
-          $ref: '#/components/responses/Error501'
+        '503':
+          $ref: '#/components/responses/Error503'
         default:
           $ref: '#/components/responses/ApiError'
   /v1/chat/conversations/{conversationId}/messages:
@@ -1047,6 +1021,17 @@ paths:
                     timestamp: '2026-10-30T15:40:00Z'
                     fetchedAt: '2026-10-30T15:40:00Z'
                     freshness: SNAPSHOT
+                  period: PREVIOUS_CLOSE
+                  asOf: '2026-10-30T15:40:00Z'
+                  status: SNAPSHOT
+                  label: DEMO
+                  values:
+                    price: '260'
+                    currency: RUB
+                providerMode: DETERMINISTIC
+                providerStatus: DISABLED
+                status: COMPLETE
+                label: DEMO
                 evidenceRefs:
                 - sber-quote
                 warnings:
@@ -1055,15 +1040,17 @@ paths:
           $ref: '#/components/responses/Error400'
         '401':
           $ref: '#/components/responses/Error401'
+        '503':
+          $ref: '#/components/responses/Error503'
         default:
           $ref: '#/components/responses/ApiError'
     post:
       tags:
       - Assistant
       operationId: postChatMessage
-      summary: Ответ на вопрос о SBER
-      description: UUID диалога и сообщения создаёт клиент. В текущем демо используйте instrumentId или контекст INSTRUMENT
-        для SBER. Повтор того же запроса возвращает исходную пару сообщений.
+      summary: Ответ на учебный вопрос
+      description: UUID диалога и сообщения создаёт клиент. Контекст INSTRUMENT задаёт инструмент, PORTFOLIO задаёт портфель владельца.
+        Повтор того же запроса возвращает исходную пару сообщений.
       parameters:
       - name: conversationId
         in: path
@@ -1122,18 +1109,29 @@ paths:
                       timestamp: '2026-10-30T15:40:00Z'
                       fetchedAt: '2026-10-30T15:40:00Z'
                       freshness: SNAPSHOT
+                    period: PREVIOUS_CLOSE
+                    asOf: '2026-10-30T15:40:00Z'
+                    status: SNAPSHOT
+                    label: DEMO
+                    values:
+                      price: '260'
+                      currency: RUB
+                  providerMode: DETERMINISTIC
+                  providerStatus: DISABLED
+                  status: COMPLETE
+                  label: DEMO
                   evidenceRefs:
                   - sber-quote
                   warnings:
                   - Учебный пример.
         '409':
           $ref: '#/components/responses/Error409'
-        '422':
-          $ref: '#/components/responses/Error422'
         '400':
           $ref: '#/components/responses/Error400'
         '401':
           $ref: '#/components/responses/Error401'
+        '503':
+          $ref: '#/components/responses/Error503'
         default:
           $ref: '#/components/responses/ApiError'
 components:
@@ -1202,7 +1200,7 @@ components:
             message: Ключ уже использован для другого запроса.
             requestId: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
     Error422:
-      description: Контекст пока недоступен.
+      description: Нет исторического валютного курса для сделки.
       headers:
         X-Request-ID:
           $ref: '#/components/headers/RequestId'
@@ -1211,24 +1209,11 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
           example:
-            code: unsupported_context
-            message: Учебный ответ доступен для SBER.
-            requestId: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
-    Error501:
-      description: Операция запланирована.
-      headers:
-        X-Request-ID:
-          $ref: '#/components/headers/RequestId'
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-          example:
-            code: not_implemented
-            message: Операция запланирована.
+            code: missing_fx
+            message: Нет курса на дату сделки.
             requestId: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
     Error503:
-      description: База данных не готова.
+      description: Служба временно недоступна.
       headers:
         X-Request-ID:
           $ref: '#/components/headers/RequestId'
@@ -1342,10 +1327,10 @@ components:
           example: true
         accounts:
           type: boolean
-          example: false
+          example: true
         portfolioWrites:
           type: boolean
-          example: false
+          example: true
         dataSource:
           $ref: '#/components/schemas/SourceKind'
     SourceKind:
@@ -1357,6 +1342,7 @@ components:
       - MANUAL
       example: SYNTHETIC
     FreshnessStatus:
+      description: SNAPSHOT соответствует статусу DEMO и обозначает зафиксированный синтетический снимок.
       type: string
       enum:
       - SNAPSHOT
@@ -1553,6 +1539,27 @@ components:
           $ref: '#/components/schemas/ExperienceMode'
         baseCurrency:
           $ref: '#/components/schemas/Currency'
+        firstName:
+          type: string
+          maxLength: 80
+          nullable: true
+        lastName:
+          type: string
+          maxLength: 80
+          nullable: true
+        ageBand:
+          type: string
+          maxLength: 24
+          nullable: true
+        markets:
+          type: array
+          maxItems: 32
+          uniqueItems: true
+          items:
+            type: string
+            maxLength: 24
+        allowExternalModels:
+          type: boolean
     Onboarding:
       type: object
       required:
@@ -1659,6 +1666,11 @@ components:
           $ref: '#/components/schemas/InstrumentKind'
         currency:
           $ref: '#/components/schemas/Currency'
+        quantityIncrement:
+          type: string
+          pattern: ^[0-9]+(\.[0-9]+)?$
+          description: Минимальный шаг учебной сделки в единицах инструмента, когда он известен.
+          example: '10'
     Quote:
       type: object
       required:
@@ -1859,6 +1871,12 @@ components:
           example: '1'
         fxEvidence:
           $ref: '#/components/schemas/FxEvidence'
+        valuationStatus:
+          type: string
+          enum: [MISSING_QUOTE, MISSING_VALUATION_FX, MISSING_HISTORICAL_FX]
+        costBasisAvailable:
+          type: boolean
+          description: false означает, что для себестоимости использовано нулевое заполнение.
     TradeSide:
       type: string
       enum:
@@ -2001,6 +2019,10 @@ components:
       - id
       - kind
       - source
+      - period
+      - asOf
+      - status
+      - values
       properties:
         id:
           type: string
@@ -2011,7 +2033,6 @@ components:
           - QUOTE
           - CANDLE
           - PORTFOLIO
-          - FX
           example: QUOTE
         instrumentId:
           type: string
@@ -2020,19 +2041,52 @@ components:
           example: MOEX:TQBR:SBER
         source:
           $ref: '#/components/schemas/DataSource'
+        period:
+          type: string
+          enum:
+          - POINT_IN_TIME
+          - PREVIOUS_CLOSE
+          - ROLLING_24H
+          - COMPLETED_DAILY_SESSIONS
+          - PRICED_ALLOCATION
+          - PRICED_POSITION_WEIGHTS
+          - ASSESSMENT
+          example: PREVIOUS_CLOSE
+        asOf:
+          type: string
+          format: date-time
+          example: '2026-10-30T15:40:00Z'
+        status:
+          $ref: '#/components/schemas/FreshnessStatus'
+        label:
+          type: string
+          enum: [DEMO]
+        from:
+          type: string
+          format: date
+        through:
+          type: string
+          format: date
+        values:
+          type: object
+          additionalProperties:
+            type: string
+          example:
+            price: '260'
+            currency: RUB
     ChatCard:
       type: object
       required:
       - kind
       - title
       - body
+      - evidenceRefs
       properties:
         kind:
           type: string
           enum:
           - QUOTE
           - PORTFOLIO
-          - EXPLANATION
           example: QUOTE
         title:
           type: string
@@ -2117,6 +2171,38 @@ components:
           items:
             type: string
             example: Учебный пример.
+        answerText:
+          type: string
+        questions:
+          type: array
+          items:
+            type: string
+        providerMode:
+          type: string
+          enum: [DETERMINISTIC, OLLAMA, OPENAI_COMPATIBLE]
+        providerStatus:
+          type: string
+          enum: [DISABLED, CONFIGURED, MISCONFIGURED, READY, FALLBACK, NOT_ENTITLED, OPT_IN_REQUIRED, NO_EVIDENCE]
+        claims:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatClaim'
+        status:
+          type: string
+          enum: [COMPLETE, DEGRADED, CLARIFICATION_REQUIRED]
+        label:
+          type: string
+          enum: [DEMO]
+    ChatClaim:
+      type: object
+      required: [text, evidenceRefs]
+      properties:
+        text:
+          type: string
+        evidenceRefs:
+          type: array
+          items:
+            type: string
     ChatTurn:
       type: object
       required:

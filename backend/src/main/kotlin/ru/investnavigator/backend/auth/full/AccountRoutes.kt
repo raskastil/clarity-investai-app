@@ -27,12 +27,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.io.readByteArray
-import ru.investnavigator.api.models.Error
+import ru.investnavigator.backend.ensureRequestId
+import ru.investnavigator.backend.sendError
 import ru.investnavigator.api.models.ExperienceMode
 import ru.investnavigator.backend.portfolio.full.parseTrade
 import java.io.IOException
 import java.nio.ByteBuffer
-import java.util.UUID
 
 fun Route.accountRoutes(feature: AccountsFeature) {
     application.monitor.subscribe(ApplicationStopped) { feature.close() }
@@ -138,11 +138,7 @@ private suspend fun ApplicationCall.accountResponse(
     status: HttpStatusCode = HttpStatusCode.OK,
     action: suspend () -> Any,
 ) {
-    val idHeader = "X-Request-ID"
-    val requestId = response.headers[idHeader]?.takeIf { parseUuid(it) != null } ?: run {
-        val incoming = request.headers[idHeader]?.takeIf { parseUuid(it) != null }
-        (incoming ?: UUID.randomUUID().toString()).also { response.header(idHeader, it) }
-    }
+    ensureRequestId()
     if (response.headers[HttpHeaders.CacheControl] == null) response.header(HttpHeaders.CacheControl, "no-store")
     try {
         val result = withContext(Dispatchers.IO) { action() }
@@ -150,16 +146,8 @@ private suspend fun ApplicationCall.accountResponse(
     } catch (failure: CancellationException) {
         throw failure
     } catch (failure: AccountFault) {
-        sendError(failure.status, failure.code, requireNotNull(failure.message), requestId)
-    } catch (_: Exception) {
-        sendError(HttpStatusCode.InternalServerError, "internal_error", "Не удалось выполнить запрос.", requestId)
+        sendError(failure.status, failure.code, requireNotNull(failure.message))
     }
-}
-
-private suspend fun ApplicationCall.sendError(status: HttpStatusCode, code: String, message: String, requestId: String) {
-    val error = Error(code, message, UUID.fromString(requestId))
-    val body = accountJson.toJsonTree(error).asJsonObject.apply { addProperty("requestId", requestId) }
-    respondText(accountJson.toJson(body), ContentType.Application.Json, status)
 }
 
 private suspend fun ApplicationCall.jsonBody(): JsonObject {

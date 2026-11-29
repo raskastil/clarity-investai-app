@@ -52,6 +52,13 @@ internal fun dateText(timestamp: OffsetDateTime): String =
     timestamp.atZoneSameInstant(ZoneId.systemDefault())
         .format(DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", russian))
 
+internal fun marketDateText(timestamp: OffsetDateTime): String =
+    timestamp.atZoneSameInstant(ZoneId.of("Europe/Moscow"))
+        .format(DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", russian))
+
+internal fun signed(value: String, formatted: String): String =
+    if (value.toBigDecimalOrNull()?.signum() == 1) "+$formatted" else formatted
+
 internal enum class ChartRange(val label: Int, val interval: CandleInterval, val days: Long) {
     DAY(R.string.feature_range_day, CandleInterval._15M, 1),
     WEEK(R.string.feature_range_week, CandleInterval._1H, 7),
@@ -79,8 +86,10 @@ internal fun validateTrade(
     val quantity = parseDecimal(input.quantity)
     val price = parseDecimal(input.price)
     val fee = parseDecimal(input.fee.ifBlank { "0" })
+    val step = instrument.quantityIncrement?.toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
     val quantityError = when {
         quantity == null || quantity.signum() <= 0 -> R.string.feature_positive_decimal
+        step != null && quantity.remainder(step).signum() != 0 -> R.string.feature_quantity_step_error
         side == TradeSide.SELL && available?.toBigDecimalOrNull()?.let { quantity > it } == true ->
             R.string.feature_sell_more_than_owned
         else -> null

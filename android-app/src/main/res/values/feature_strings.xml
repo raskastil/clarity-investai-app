@@ -48,14 +48,15 @@
     <string name="feature_continue">Продолжить</string>
     <string name="feature_skip">Пропустить</string>
 
-    <string name="feature_portfolio">Основной</string>
+    <string name="feature_portfolio">Портфель</string>
+    <string name="feature_main_portfolio">Основной</string>
     <string name="feature_market">Рынок</string>
     <string name="feature_assistant">ИИ-помощник</string>
     <string name="feature_profile">Профиль</string>
     <string name="feature_setup_mode">Режим обучения</string>
-    <string name="feature_beginner">Новичок</string>
+    <string name="feature_beginner">Начинающий</string>
     <string name="feature_beginner_description">Линейный график и подсказки к рыночным данным.</string>
-    <string name="feature_pro">Профи</string>
+    <string name="feature_pro">Про</string>
     <string name="feature_pro_description">Свечи, цены открытия и закрытия, диапазон и объём торгов.</string>
     <string name="feature_interests">Интересующие рынки</string>
     <string name="feature_interests_description">Выбранные площадки будут выше в каталоге.</string>
@@ -64,8 +65,8 @@
     <string name="feature_risk_drawdown">Какое временное снижение стоимости портфеля для вас допустимо?</string>
     <string name="feature_risk_horizon">На какой срок вы планируете инвестировать?</string>
     <string name="feature_risk_liquidity">Когда вам могут понадобиться эти деньги?</string>
-    <string name="feature_risk_none">Я ещё не инвестировал(а)</string>
-    <string name="feature_risk_under_year">Меньше года</string>
+    <string name="feature_risk_none">Нет опыта</string>
+    <string name="feature_risk_under_year">До года</string>
     <string name="feature_risk_over_year">Больше года</string>
     <string name="feature_risk_one_to_five">От года до пяти лет</string>
     <string name="feature_risk_over_five">Больше пяти лет</string>
@@ -121,12 +122,18 @@
     <string name="feature_trade_success">Сделка записана</string>
     <string name="feature_educational_trade">Это учебная запись в портфеле. Цена вводится вручную, деньги не списываются.</string>
     <string name="feature_quantity">Количество</string>
+    <string name="feature_quantity_step">Шаг сделки — %1$s ед.</string>
+    <string name="feature_quantity_step_error">Введите количество, кратное шагу сделки.</string>
     <string name="feature_manual_price">Учебная цена за единицу</string>
     <string name="feature_use_quote">Подставить котировку %1$s</string>
     <string name="feature_fee">Комиссия</string>
     <string name="feature_review_trade">Проверить сделку</string>
     <string name="feature_buy">Купить</string>
     <string name="feature_sell">Продать</string>
+    <string name="feature_simulate_buy">Купить в симуляции</string>
+    <string name="feature_simulate_sell">Продать в симуляции</string>
+    <string name="feature_record_buy">Записать покупку</string>
+    <string name="feature_record_sell">Записать продажу</string>
     <string name="feature_trades_unavailable">Запись сделок сейчас недоступна.</string>
     <string name="feature_positive_decimal">Введите число больше нуля, до 8 знаков после запятой.</string>
     <string name="feature_nonnegative_decimal">Введите ноль или положительное число.</string>
@@ -147,8 +154,8 @@
     <string name="feature_instrument">Инструмент</string>
     <string name="feature_instrument_title">%1$s · %2$s</string>
     <string name="feature_instrument_metadata">%1$s · %2$s · %3$s</string>
-    <string name="feature_source_line">%1$s · %2$s · %3$s</string>
-    <string name="feature_freshness_snapshot">Снимок данных</string>
+    <string name="feature_source_line">%1$s · %2$s · %3$s МСК</string>
+    <string name="feature_freshness_snapshot">Демо-данные</string>
     <string name="feature_freshness_fresh">Актуальные данные</string>
     <string name="feature_freshness_delayed">С задержкой</string>
     <string name="feature_freshness_stale">Устаревшие данные</string>
@@ -199,5 +206,15 @@
     <string name="feature_evidence_quote">Источник котировки</string>
     <string name="feature_evidence_chart">Источник графика</string>
     <string name="feature_evidence_portfolio">Данные портфеля</string>
-    <string name="feature_evidence_fx">Валютный курс</string>
+    <string name="feature_evidence_point">На момент наблюдения</string>
+    <string name="feature_evidence_previous">К предыдущему закрытию</string>
+    <string name="feature_evidence_rolling">За скользящие сутки</string>
+    <string name="feature_evidence_daily">Завершённые дневные свечи</string>
+    <string name="feature_evidence_allocation">Доли оценённых позиций по видам</string>
+    <string name="feature_evidence_weights">Доли крупнейших оценённых позиций</string>
+    <string name="feature_evidence_assessment">Результат анкеты</string>
+    <string name="feature_evidence_range">%1$s — %2$s</string>
+    <string name="feature_valuation_missing_quote">Нет котировки</string>
+    <string name="feature_valuation_missing_fx">Нет курса для оценки</string>
+    <string name="feature_valuation_missing_cost">Себестоимость недоступна</string>
 </resources>
