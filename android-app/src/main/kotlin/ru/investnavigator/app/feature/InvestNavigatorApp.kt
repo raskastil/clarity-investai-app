@@ -265,9 +265,10 @@ internal fun FeatureColumn(
     title: Int,
     tag: String,
     back: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Box(Modifier.fillMaxSize().testTag(tag)) {
+    Box(modifier.fillMaxSize().testTag(tag)) {
         Column(
             modifier = Modifier
                 .widthIn(max = 760.dp)

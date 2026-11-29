@@ -118,6 +118,26 @@ INVEST_PORT=18080 INVEST_JDBC_URL=jdbc:postgresql://127.0.0.1:55432/invest \
 UUID с правом на доступ. Передача допустимых агрегатов портфеля требует
 согласия в профиле. При сбое модели используется встроенный ответ.
 
+Локальный профиль Compose для Ollama отключён по умолчанию. Чтобы его включить,
+скопируйте [`.env.example`](.env.example) в `.env` и задайте следующие значения.
+
+```dotenv
+ASSISTANT_PROVIDER=ollama
+ASSISTANT_PROVIDER_MODEL=qwen2.5:1.5b
+ASSISTANT_PROVIDER_BASE_URL=http://127.0.0.1:11434
+```
+
+```sh
+docker compose --profile ollama up --build -d
+docker compose --profile ollama exec ollama ollama pull qwen2.5:1.5b
+```
+
+Этот образ Ollama использует сетевой namespace API. Для обоих контейнеров
+модель доступна по `127.0.0.1:11434`. С хоста используйте
+`docker compose --profile ollama exec ollama`. Если API также запущен вне
+Compose, запустите Ollama на том же хосте с `OLLAMA_HOST=127.0.0.1:11434`.
+Модель поддерживает русский язык. [Описание модели](https://ollama.com/library/qwen2.5%3A1.5b).
+
 Для размещения за пределами локальной машины публикуйте API через HTTPS
 reverse proxy, задайте отдельные пароли базы и используйте SMTP TLS или
 STARTTLS. PostgreSQL и почтовую панель оставьте в закрытой сети. Пароли

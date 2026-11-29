@@ -21,7 +21,18 @@ services:
       INVEST_JDBC_URL: jdbc:postgresql://postgres:5432/invest
       INVEST_DB_USER: invest
       INVEST_DB_PASSWORD: invest-local-only
-      MARKET_DATA_MODE: synthetic
+      MARKET_DATA_MODE: ${MARKET_DATA_MODE:-synthetic}
+      MARKET_MOEX_QUOTES: ${MARKET_MOEX_QUOTES:-false}
+      MARKET_MOEX_HISTORY: ${MARKET_MOEX_HISTORY:-false}
+      MARKET_MOEX_DELAYED: ${MARKET_MOEX_DELAYED:-true}
+      MARKET_KRAKEN: ${MARKET_KRAKEN:-true}
+      MARKET_CBR: ${MARKET_CBR:-true}
+      ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-deterministic}
+      ASSISTANT_PROVIDER_MODEL: ${ASSISTANT_PROVIDER_MODEL:-}
+      ASSISTANT_PROVIDER_BASE_URL: ${ASSISTANT_PROVIDER_BASE_URL:-}
+      ASSISTANT_PROVIDER_API_KEY: ${ASSISTANT_PROVIDER_API_KEY:-}
+      ASSISTANT_PROVIDER_TIMEOUT_MS: ${ASSISTANT_PROVIDER_TIMEOUT_MS:-1200}
+      ASSISTANT_REMOTE_OWNER_IDS: ${ASSISTANT_REMOTE_OWNER_IDS:-}
       INVEST_SMTP_HOST: mailpit
       INVEST_SMTP_PORT: 1025
       INVEST_SMTP_SECURITY: PLAIN
@@ -38,5 +49,14 @@ services:
     ports:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
+  ollama:
+    image: ollama/ollama:0.40.11@sha256:dea72d1e22270fe095b68fdf756d2b489d615643c5a2eaebbc5f569181e322d8
+    profiles: [ollama]
+    network_mode: "service:api"
+    environment:
+      OLLAMA_HOST: "127.0.0.1:11434"
+    volumes:
+      - ollama-models:/root/.ollama
 volumes:
   postgres-data:
+  ollama-models:

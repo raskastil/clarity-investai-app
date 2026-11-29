@@ -195,6 +195,7 @@
     <string name="feature_chat_history">История диалогов</string>
     <string name="feature_no_conversations">Пока нет диалогов.</string>
     <string name="feature_portfolio_chat">Разбор портфеля</string>
+    <string name="feature_sber_question">Почему изменилась цена SBER?</string>
     <string name="feature_instrument_chat">Разбор %1$s</string>
     <string name="feature_first_message">Задайте первый вопрос.</string>
     <string name="feature_pending_message">Сообщение ожидает повтора</string>

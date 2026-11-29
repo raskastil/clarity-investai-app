@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.util.UUID
 import ru.investnavigator.api.models.*
@@ -68,37 +69,46 @@ internal fun ConversationScreen(
     val conversation = state.conversations.value?.firstOrNull { it.id == id }
     val pending = state.pendingMessage?.takeIf { it.conversationId == id }
     val context = conversation?.context ?: pending?.request?.context
-    var text by rememberSaveable(id.toString()) { mutableStateOf("") }
+    var editedDraft by rememberSaveable(id.toString()) { mutableStateOf<String?>(null) }
     val focus = LocalFocusManager.current
-    FeatureColumn(R.string.feature_assistant, "conversation_screen", back) {
-        Text(ContextTitle(context), style = MaterialTheme.typography.titleLarge)
-        val result = state.messages[id] ?: ResultState()
-        ResultBlock(result, { model.messages(id, true) }) { messages ->
-            if (messages.isEmpty()) Text(stringResource(R.string.feature_first_message))
-            messages.sortedBy { it.timestamp }.forEach { message ->
-                key(message.id) {
-                    MessageCard(message, context, instrument, portfolio)
+    val result = state.messages[id] ?: ResultState()
+    val initialQuestion = if (context?.instrumentId == "MOEX:TQBR:SBER" && result.value?.isEmpty() == true) {
+        stringResource(R.string.feature_sber_question)
+    } else ""
+    val text = editedDraft ?: initialQuestion
+    Column(Modifier.fillMaxSize().imePadding()) {
+        FeatureColumn(R.string.feature_assistant, "conversation_screen", back, Modifier.weight(1f)) {
+            Text(ContextTitle(context), style = MaterialTheme.typography.titleLarge)
+            ResultBlock(result, { model.messages(id, true) }) { messages ->
+                if (messages.isEmpty()) Text(stringResource(R.string.feature_first_message))
+                messages.sortedBy { it.timestamp }.forEach { message ->
+                    key(message.id) {
+                        MessageCard(message, context, instrument, portfolio)
+                    }
                 }
             }
         }
-        ActionStatus(state)
-        if (pending != null) {
-            FeatureCard {
-                Text(stringResource(R.string.feature_pending_message))
-                Text(pending.request.text)
-                FeatureButton(R.string.feature_retry, "chat_retry", !state.busy) {
-                    focus.clearFocus()
-                    model.send(id, pending.request.text, context) { text = "" }
+        Surface(tonalElevation = 2.dp) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ActionStatus(state)
+                if (pending != null) {
+                    Text(stringResource(R.string.feature_pending_message))
+                    Text(pending.request.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    FeatureButton(R.string.feature_retry, "chat_retry", !state.busy) {
+                        focus.clearFocus()
+                        model.send(id, pending.request.text, context) { editedDraft = "" }
+                    }
+                } else {
+                    val enabled = !state.busy && state.pendingMessage == null && result.error == null
+                    if (state.pendingMessage != null) Text(stringResource(R.string.feature_pending_elsewhere))
+                    FeatureField(text, { editedDraft = it.take(600) }, R.string.feature_message, "chat_message",
+                        enabled = enabled, multiline = true)
+                    FeatureButton(R.string.feature_send, "chat_send", enabled && text.isNotBlank()) {
+                        focus.clearFocus()
+                        model.send(id, text, context) { editedDraft = "" }
+                    }
                 }
-            }
-        } else {
-            val enabled = !state.busy && state.pendingMessage == null && result.error == null
-            if (state.pendingMessage != null) Text(stringResource(R.string.feature_pending_elsewhere))
-            FeatureField(text, { text = it.take(600) }, R.string.feature_message, "chat_message",
-                enabled = enabled, multiline = true)
-            FeatureButton(R.string.feature_send, "chat_send", enabled && text.isNotBlank()) {
-                focus.clearFocus()
-                model.send(id, text, context) { text = "" }
             }
         }
     }

@@ -19,7 +19,9 @@ internal class FeatureConfig(env: (String) -> String? = System::getenv) {
         krakenEnabled = env("MARKET_KRAKEN") != "false",
         bankOfRussiaEnabled = env("MARKET_CBR") != "false",
     )
-    val assistant = AssistantProviderConfig.fromEnvironment(env).createProvider()
+    val assistant = AssistantProviderConfig.fromEnvironment { name ->
+        env(name)?.takeIf(String::isNotBlank)
+    }.createProvider()
     val remoteModelOwners = env("ASSISTANT_REMOTE_OWNER_IDS").orEmpty().split(',')
         .map(String::trim).filter(String::isNotEmpty)
         .map { requireNotNull(parseUuid(it)) { "ASSISTANT_REMOTE_OWNER_IDS must contain UUIDs" } }
