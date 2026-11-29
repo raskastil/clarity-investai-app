@@ -158,7 +158,7 @@ internal fun InstrumentScreen(
                     value.changePercent?.let {
                         val period = if (value.changePeriod == ChangePeriod.ROLLING_24H) R.string.feature_change_24h
                         else R.string.feature_change_close
-                        Text(stringResource(period, decimalText(it)))
+                        Text(stringResource(period, signed(it, decimalText(it, 2))))
                     }
                     SourceLine(value.source)
                 }
@@ -223,7 +223,7 @@ private fun ChartContent(series: CandleSeries, pro: Boolean, showCandles: Boolea
     }
     val selectedPoint = candles[currentIndex]
     FeatureCard {
-        Text(dateText(selectedPoint.timestamp), Modifier.testTag("chart_point_time"))
+        Text(marketDateText(selectedPoint.timestamp), Modifier.testTag("chart_point_time"))
         Text(stringResource(R.string.feature_chart_close, decimalText(selectedPoint.close), series.currency),
             modifier = Modifier.testTag("chart_point_close"))
         if (pro) {

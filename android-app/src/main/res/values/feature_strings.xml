@@ -154,7 +154,7 @@
     <string name="feature_instrument">Инструмент</string>
     <string name="feature_instrument_title">%1$s · %2$s</string>
     <string name="feature_instrument_metadata">%1$s · %2$s · %3$s</string>
-    <string name="feature_source_line">%1$s · %2$s · %3$s МСК</string>
+    <string name="feature_source_line">%1$s · %2$s · %3$s</string>
     <string name="feature_freshness_snapshot">Демо-данные</string>
     <string name="feature_freshness_fresh">Актуальные данные</string>
     <string name="feature_freshness_delayed">С задержкой</string>
@@ -195,7 +195,7 @@
     <string name="feature_chat_history">История диалогов</string>
     <string name="feature_no_conversations">Пока нет диалогов.</string>
     <string name="feature_portfolio_chat">Разбор портфеля</string>
-    <string name="feature_sber_question">Почему изменилась цена SBER?</string>
+    <string name="feature_sber_question">Что изменилось у SBER за последнюю завершённую торговую сессию?</string>
     <string name="feature_instrument_chat">Разбор %1$s</string>
     <string name="feature_first_message">Задайте первый вопрос.</string>
     <string name="feature_pending_message">Сообщение ожидает повтора</string>

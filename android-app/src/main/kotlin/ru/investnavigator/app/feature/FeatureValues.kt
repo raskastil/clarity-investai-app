@@ -54,7 +54,7 @@ internal fun dateText(timestamp: OffsetDateTime): String =
 
 internal fun marketDateText(timestamp: OffsetDateTime): String =
     timestamp.atZoneSameInstant(ZoneId.of("Europe/Moscow"))
-        .format(DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", russian))
+        .format(DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", russian)) + " МСК"
 
 internal fun signed(value: String, formatted: String): String =
     if (value.toBigDecimalOrNull()?.signum() == 1) "+$formatted" else formatted
