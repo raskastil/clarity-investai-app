@@ -134,7 +134,8 @@ def main():
     created = request(conversations, method="POST", token=beginner,
                       payload={"id": conversation_id, "context": context}, status=201)
     assert created["context"] == context
-    ask = {"id": str(uuid4()), "context": context, "text": "Почему изменилась цена SBER?"}
+    ask = {"id": str(uuid4()), "context": context,
+           "text": "Что изменилось у SBER за последнюю завершённую торговую сессию?"}
     turn = request(conversation, method="POST", token=beginner, payload=ask, status=201)
     answer = turn["assistant"]
     assert answer["source"] == source and answer["mode"] == "BEGINNER" and answer["label"] == "DEMO"
