@@ -7,11 +7,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
-import ru.investnavigator.api.models.CandleInterval
-import ru.investnavigator.api.models.Instrument
-import ru.investnavigator.api.models.Money
-import ru.investnavigator.api.models.TradeSide
-import ru.investnavigator.api.models.TransactionRequest
 import ru.investnavigator.app.R
 
 private val russian = Locale.forLanguageTag("ru-RU")
@@ -60,11 +55,11 @@ internal fun signed(value: String, formatted: String): String =
     if (value.toBigDecimalOrNull()?.signum() == 1) "+$formatted" else formatted
 
 internal enum class ChartRange(val label: Int, val interval: CandleInterval, val days: Long) {
-    DAY(R.string.feature_range_day, CandleInterval._15M, 1),
-    WEEK(R.string.feature_range_week, CandleInterval._1H, 7),
-    MONTH(R.string.feature_range_month, CandleInterval._1D, 30),
-    QUARTER(R.string.feature_range_quarter, CandleInterval._1D, 90),
-    YEAR(R.string.feature_range_year, CandleInterval._1D, 365),
+    DAY(R.string.feature_range_day, CandleInterval.FIFTEEN_MINUTES, 1),
+    WEEK(R.string.feature_range_week, CandleInterval.HOUR, 7),
+    MONTH(R.string.feature_range_month, CandleInterval.DAY, 30),
+    QUARTER(R.string.feature_range_quarter, CandleInterval.DAY, 90),
+    YEAR(R.string.feature_range_year, CandleInterval.DAY, 365),
 }
 
 internal data class TradeInput(val quantity: String, val price: String, val fee: String)

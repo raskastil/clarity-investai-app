@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import ru.investnavigator.api.models.*
 import ru.investnavigator.app.R
 
 internal data class ResultState<T>(
@@ -210,7 +209,7 @@ internal class FeatureViewModel(
         settings.finishOnboarding(profile.id)
         mutable.update {
             it.copy(
-                profile = profile.copy(mode = completed.mode, onboarding = completed),
+                profile = profile.copy(mode = completed.mode, onboardingCompletedAt = completed.completedAt),
                 settings = it.settings.copy(onboardingDone = true),
             )
         }
@@ -301,8 +300,8 @@ internal class FeatureViewModel(
         { it.charts[key] ?: ResultState() },
         { s, result -> s.copy(charts = s.charts + (key to result)) }) {
         val requested = repo.candles(key.id, key.range.interval)
-        val series = if (requested.candles.isEmpty() && requested.interval != CandleInterval._1D) {
-            repo.candles(key.id, CandleInterval._1D)
+        val series = if (requested.candles.isEmpty() && requested.interval != CandleInterval.DAY) {
+            repo.candles(key.id, CandleInterval.DAY)
         } else requested
         val sorted = series.candles.sortedBy { it.timestamp.toInstant() }
         val cutoff = sorted.lastOrNull()?.timestamp?.minusDays(key.range.days)

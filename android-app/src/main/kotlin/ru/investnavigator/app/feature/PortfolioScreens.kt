@@ -16,7 +16,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.UUID
-import ru.investnavigator.api.models.*
 import ru.investnavigator.app.R
 
 @Composable
@@ -87,7 +86,7 @@ internal fun PortfolioScreen(
                             if (position.costBasisAvailable == false) {
                                 Text(stringResource(R.string.feature_valuation_missing_cost))
                             }
-                            position.fxEvidence?.let { SourceLine(it.source) }
+                            position.fxSource?.let { SourceLine(it) }
                         }
                     }
                 }

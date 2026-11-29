@@ -11,15 +11,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
-import ru.investnavigator.api.infrastructure.Serializer
-import ru.investnavigator.api.models.Candle
+import com.google.gson.Gson
+import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.time.ZoneOffset
 
 private const val chartPage = "file:///android_asset/chart/index.html"
 private const val attributionUrl = "https://www.tradingview.com/"
+private val chartJson = Gson()
+
+internal data class Candle(
+    val timestamp: OffsetDateTime,
+    val open: String,
+    val high: String,
+    val low: String,
+    val close: String,
+    val volume: String?,
+    val complete: Boolean?,
+    val sessionDate: LocalDate?,
+)
 
 @Composable
-fun CandleChart(
+internal fun CandleChart(
     candles: List<Candle>,
     modifier: Modifier = Modifier,
     dark: Boolean = isSystemInDarkTheme(),
@@ -35,7 +48,7 @@ fun CandleChart(
                 candle.close.toDouble()
             )
         }
-        Serializer.gson.toJson(points)
+        chartJson.toJson(points)
     }
     AndroidView(
         factory = ::LocalCandleView,

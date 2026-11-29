@@ -35,9 +35,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import java.util.UUID
-import ru.investnavigator.api.models.ChatContext
-import ru.investnavigator.api.models.ThemePreference
-import ru.investnavigator.api.models.TradeSide
 import ru.investnavigator.app.BuildConfig
 import ru.investnavigator.app.R
 
@@ -50,7 +47,7 @@ fun InvestNavigatorApp(baseUrl: String = BuildConfig.DEMO_API_URL) {
         FeatureFactory(context, baseUrl)
     })
     val state by model.state.collectAsStateWithLifecycle()
-    val dark = when (state.profile?.preferences?.theme) {
+    val dark = when (state.profile?.theme) {
         ThemePreference.DARK -> true
         ThemePreference.LIGHT -> false
         else -> isSystemInDarkTheme()
@@ -154,7 +151,7 @@ private fun FeatureNavigation(state: FeatureState, model: FeatureViewModel, dark
     val entry by nav.currentBackStackEntryAsState()
     val activeRoute = entry?.resolvedRoute()
     val tab = FeatureTab.entries.firstOrNull { it.route == activeRoute }
-    val initialRoute = remember { if (profile.demo || profile.onboarding?.completedAt != null || state.settings.onboardingDone) "portfolio" else "setup" }
+    val initialRoute = remember { if (profile.demo || profile.onboardingCompletedAt != null || state.settings.onboardingDone) "portfolio" else "setup" }
     var restored by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(activeRoute, restored) {

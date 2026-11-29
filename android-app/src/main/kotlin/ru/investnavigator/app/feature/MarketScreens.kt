@@ -21,8 +21,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
-import ru.investnavigator.api.models.*
 import ru.investnavigator.app.R
+import ru.investnavigator.app.chart.Candle
 import ru.investnavigator.app.chart.CandleChart
 
 internal fun kindLabel(kind: InstrumentKind): Int = when (kind) {
@@ -202,9 +202,9 @@ internal fun InstrumentScreen(
 private fun ChartContent(series: CandleSeries, pro: Boolean, showCandles: Boolean, dark: Boolean) {
     SourceLine(series.source)
     Text(stringResource(when (series.interval) {
-        CandleInterval._1D -> R.string.feature_interval_day
-        CandleInterval._1H -> R.string.feature_interval_hour
-        CandleInterval._15M -> R.string.feature_interval_quarter_hour
+        CandleInterval.DAY -> R.string.feature_interval_day
+        CandleInterval.HOUR -> R.string.feature_interval_hour
+        CandleInterval.FIFTEEN_MINUTES -> R.string.feature_interval_quarter_hour
     }), style = MaterialTheme.typography.bodySmall)
     val candles = series.candles
     if (candles.isEmpty()) {
@@ -216,7 +216,7 @@ private fun ChartContent(series: CandleSeries, pro: Boolean, showCandles: Boolea
     }
     val currentIndex = selected.coerceIn(candles.indices)
     val modifier = Modifier.fillMaxWidth().height(280.dp).testTag("price_chart")
-    if (series.interval == CandleInterval._1D) {
+    if (series.interval == CandleInterval.DAY) {
         CandleChart(candles, modifier, dark, useCandles = showCandles)
     } else {
         IntradayChart(candles, currentIndex, showCandles, modifier) { selected = it }

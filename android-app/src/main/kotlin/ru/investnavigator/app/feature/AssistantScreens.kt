@@ -11,7 +11,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.util.UUID
-import ru.investnavigator.api.models.*
 import ru.investnavigator.app.R
 
 @Composable
@@ -130,7 +129,7 @@ private fun MessageCard(
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(card.title, style = MaterialTheme.typography.titleMedium)
                     Text(card.body)
-                    val references = evidence.filter { it.id in card.evidenceRefs.orEmpty() }
+                    val references = evidence.filter { it.id in card.evidenceRefs }
                     val target = references.firstNotNullOfOrNull { it.instrumentId } ?: context?.instrumentId
                     when {
                         card.kind == ChatCard.Kind.PORTFOLIO ->

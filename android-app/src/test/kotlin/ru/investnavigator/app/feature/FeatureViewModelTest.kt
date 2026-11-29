@@ -10,7 +10,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
-import ru.investnavigator.api.models.*
 import ru.investnavigator.app.R
 
 class FeatureViewModelTest {
@@ -135,7 +134,7 @@ class FeatureViewModelTest {
         override suspend fun login(email: String, password: String) =
             Credentials(account.id, false, "account") to account
 
-        override suspend fun capabilities() = Capabilities(true, true, true, SourceKind.SYNTHETIC)
+        override suspend fun capabilities() = Capabilities(true, true, true)
         override suspend fun onboard(mode: ExperienceMode) = Onboarding(mode, at)
         override suspend fun assess(answers: RiskAnswers): RiskProfile {
             assessments += answers
