@@ -22,7 +22,8 @@ private const val attributionUrl = "https://www.tradingview.com/"
 fun CandleChart(
     candles: List<Candle>,
     modifier: Modifier = Modifier,
-    dark: Boolean = isSystemInDarkTheme()
+    dark: Boolean = isSystemInDarkTheme(),
+    useCandles: Boolean = true
 ) {
     val payload = remember(candles) {
         val points = candles.map { candle ->
@@ -41,7 +42,7 @@ fun CandleChart(
         modifier = modifier,
         onReset = null,
         onRelease = { it.destroy() },
-        update = { it.render(payload, dark) }
+        update = { it.render(payload, dark, useCandles) }
     )
 }
 
@@ -52,7 +53,6 @@ private class LocalCandleView(context: Context) : WebView(context) {
     private var script: String? = null
 
     init {
-        contentDescription = "График дневных свечей"
         settings.javaScriptEnabled = true
         settings.allowFileAccess = false
         settings.allowContentAccess = false
@@ -79,8 +79,9 @@ private class LocalCandleView(context: Context) : WebView(context) {
         loadUrl(chartPage)
     }
 
-    fun render(payload: String, dark: Boolean) {
-        val next = "window.renderCandles($payload, $dark)"
+    fun render(payload: String, dark: Boolean, useCandles: Boolean) {
+        contentDescription = if (useCandles) "График дневных свечей" else "Линейный график цен закрытия"
+        val next = "window.renderCandles($payload, $dark, $useCandles)"
         if (next == script) return
         script = next
         if (pageReady) evaluateJavascript(next, null)
