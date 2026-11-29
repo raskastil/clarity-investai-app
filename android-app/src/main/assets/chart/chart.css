@@ -1,0 +1,11 @@
+:root { color-scheme: light dark; }
+body {
+    margin: 0;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    font: 12px system-ui, sans-serif;
+}
+#chart { flex: 1; min-height: 0; }
+footer { padding: 4px 8px; }
+a { color: inherit; }
