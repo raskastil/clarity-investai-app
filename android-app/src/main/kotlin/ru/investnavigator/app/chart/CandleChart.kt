@@ -54,6 +54,7 @@ private class LocalCandleView(context: Context) : WebView(context) {
 
     init {
         settings.javaScriptEnabled = true
+        settings.useWideViewPort = true
         settings.allowFileAccess = false
         settings.allowContentAccess = false
         settings.blockNetworkLoads = true
