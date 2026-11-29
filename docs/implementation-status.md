@@ -21,10 +21,14 @@
   распределение 62/26/12, котировку SBER 260,00 ₽ (+2,10 %), совпадение свечей
   и среза ассистента, а также идемпотентность и изоляцию владельцев.
 - Сессия, портфель и переписка сохранились после перезапуска API и PostgreSQL.
-- `:android-app:assembleDebug` собрал
-  `android-app/build/outputs/apk/debug/android-app-debug.apk` в WSL c Linux JDK 17
-  и Android SDK 35. `adb.exe -s emulator-5554 install -r` установил APK через
-  Windows ADB. Для доступа к API через `10.0.2.2` нужен IPv4-сокет на хосте.
+- В WSL с Linux JDK 17 и Android SDK 35 выполнена чистая сборка
+  `./gradlew --offline --no-daemon clean :api-client:check :backend:check :backend:installDist :android-app:testDebugUnitTest :android-app:assembleDebug`.
+  APK находится в `android-app/build/outputs/apk/debug/android-app-debug.apk`.
+- На `emulator-5554` (Android API 37) через Windows ADB проверены линия в светлом
+  режиме, портфель, вопрос и ответ SBER с источником и временем 18:40 МСК, свечи
+  и раскрытие OHLC в тёмном режиме. Запрос через `adb reverse tcp:8080 tcp:8080`
+  вернул готовность API. Для доступа через `10.0.2.2` скрипт запуска API
+  использует IPv4-сокет.
 - `docker compose config --quiet` прошёл. Доступ к сокету Docker был отклонён,
   поэтому проверка стека выполнена с локальным PostgreSQL без контейнеров.
 
