@@ -15,6 +15,7 @@ openApiValidate {
 openApiGenerate {
     inputSpec.set(contract.asFile.absolutePath)
     outputDir.set(generatedClient.map { it.asFile.absolutePath })
+    cleanupOutput.set(true)
     generatorName.set("kotlin")
     library.set("jvm-retrofit2")
     packageName.set("ru.investnavigator.api")
@@ -27,8 +28,15 @@ openApiGenerate {
         )
     )
     globalProperties.set(
-        mapOf("apis" to "", "models" to "", "supportingFiles" to "", "apiDocs" to "false", "modelDocs" to "false",
-            "apiTests" to "false", "modelTests" to "false")
+        mapOf(
+            "apis" to "",
+            "models" to "",
+            "supportingFiles" to "",
+            "apiDocs" to "false",
+            "modelDocs" to "false",
+            "apiTests" to "false",
+            "modelTests" to "false"
+        )
     )
 }
 

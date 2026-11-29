@@ -17,7 +17,9 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         val url = demoApiUrl.get()
-        require(Regex("""http://(?:10\.0\.2\.2|127\.0\.0\.1):[1-9][0-9]{0,4}/""").matches(url)) {
+        val loopbackUrl = Regex("""http://(?:10\.0\.2\.2|127\.0\.0\.1):([1-9][0-9]{0,4})/""")
+        val port = loopbackUrl.matchEntire(url)?.groupValues?.get(1)?.toInt()
+        require(port != null && port <= 65535) {
             "demoApiUrl must be an HTTP URL on 10.0.2.2 or 127.0.0.1 with an explicit port and trailing slash"
         }
         buildConfigField("String", "DEMO_API_URL", "\"$url\"")
