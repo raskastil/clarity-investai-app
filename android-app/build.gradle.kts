@@ -1,0 +1,48 @@
+plugins {
+    id("com.android.application")
+    kotlin("android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+val demoApiUrl = providers.gradleProperty("demoApiUrl").orElse("http://10.0.2.2:8080/")
+
+android {
+    namespace = "ru.investnavigator.app"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "ru.investnavigator.app"
+        minSdk = 28
+        targetSdk = 35
+        versionCode = 1
+        versionName = "0.1.0"
+        val url = demoApiUrl.get()
+        require(Regex("""http://(?:10\.0\.2\.2|127\.0\.0\.1):[1-9][0-9]{0,4}/""").matches(url)) {
+            "demoApiUrl must be an HTTP URL on 10.0.2.2 or 127.0.0.1 with an explicit port and trailing slash"
+        }
+        buildConfigField("String", "DEMO_API_URL", "\"$url\"")
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+kotlin.jvmToolchain(17)
+
+dependencies {
+    implementation(project(":api-client"))
+    implementation(platform("androidx.compose:compose-bom:2025.05.01"))
+    implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.0")
+    implementation("androidx.navigation:navigation-compose:2.9.0")
+}

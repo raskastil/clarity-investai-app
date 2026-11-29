@@ -1,0 +1,2129 @@
+openapi: 3.0.3
+info:
+  title: ИнвестНавигатор API
+  version: 0.1.0
+  description: 'Локальный учебный API. Операции с x-implementation-status: planned зарезервированы для следующих этапов.'
+servers:
+- url: /
+  description: Текущий локальный сервер
+security:
+- DemoBearer: []
+paths:
+  /health/live:
+    get:
+      tags:
+      - Operations
+      operationId: getLiveness
+      summary: Проверка процесса
+      security: []
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: ok
+        default:
+          $ref: '#/components/responses/ApiError'
+  /health/ready:
+    get:
+      tags:
+      - Operations
+      operationId: getReadiness
+      summary: Проверка миграций и соединения
+      security: []
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: ok
+        '503':
+          $ref: '#/components/responses/Error503'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /openapi.yaml:
+    get:
+      tags:
+      - Operations
+      operationId: getOpenApi
+      summary: Контракт OpenAPI
+      security: []
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/yaml:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/ApiError'
+  /docs:
+    get:
+      tags:
+      - Operations
+      operationId: getApiDocs
+      summary: Локальная документация
+      security: []
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            text/html:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/auth/register:
+    post:
+      tags:
+      - Auth
+      operationId: register
+      summary: Регистрация
+      x-implementation-status: planned
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '202':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '501':
+          $ref: '#/components/responses/Error501'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/auth/verify-email:
+    post:
+      tags:
+      - Auth
+      operationId: verifyEmail
+      summary: Подтверждение почты
+      x-implementation-status: planned
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailRequest'
+      responses:
+        '204':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '501':
+          $ref: '#/components/responses/Error501'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/auth/resend-verification:
+    post:
+      tags:
+      - Auth
+      operationId: resendVerification
+      summary: Повтор письма
+      x-implementation-status: planned
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+      responses:
+        '202':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '501':
+          $ref: '#/components/responses/Error501'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/auth/login:
+    post:
+      tags:
+      - Auth
+      operationId: login
+      summary: Вход
+      x-implementation-status: planned
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokens'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '501':
+          $ref: '#/components/responses/Error501'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/auth/refresh:
+    post:
+      tags:
+      - Auth
+      operationId: refreshAuth
+      summary: Обновление токенов
+      x-implementation-status: planned
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokens'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '501':
+          $ref: '#/components/responses/Error501'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/auth/logout:
+    post:
+      tags:
+      - Auth
+      operationId: logout
+      summary: Выход
+      x-implementation-status: planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '204':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '501':
+          $ref: '#/components/responses/Error501'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/auth/password/forgot:
+    post:
+      tags:
+      - Auth
+      operationId: forgotPassword
+      summary: Восстановление пароля
+      x-implementation-status: planned
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+      responses:
+        '202':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '501':
+          $ref: '#/components/responses/Error501'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/auth/password/reset:
+    post:
+      tags:
+      - Auth
+      operationId: resetPassword
+      summary: Смена забытого пароля
+      x-implementation-status: planned
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '204':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '501':
+          $ref: '#/components/responses/Error501'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/demo/sessions:
+    post:
+      tags:
+      - Demo
+      operationId: createDemoSession
+      summary: Создать учебную сессию
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DemoSessionRequest'
+            example:
+              mode: BEGINNER
+      responses:
+        '201':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemoSession'
+              example:
+                accessToken: demo_example_token
+                profile:
+                  id: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
+                  mode: BEGINNER
+                  demo: true
+                  baseCurrency: RUB
+        '400':
+          $ref: '#/components/responses/Error400'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/demo/reset:
+    post:
+      tags:
+      - Demo
+      operationId: resetDemoSession
+      summary: Восстановить исходный учебный портфель
+      description: Сохраняет токен и режим. Удаляет историю учебного ассистента владельца.
+      responses:
+        '204':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+        '401':
+          $ref: '#/components/responses/Error401'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/capabilities:
+    get:
+      tags:
+      - Profiles
+      operationId: getCapabilities
+      summary: Доступные возможности
+      security: []
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Capabilities'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/me:
+    get:
+      tags:
+      - Profiles
+      operationId: getMe
+      summary: Текущий профиль
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+              example:
+                id: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
+                mode: BEGINNER
+                demo: true
+                baseCurrency: RUB
+        '401':
+          $ref: '#/components/responses/Error401'
+        default:
+          $ref: '#/components/responses/ApiError'
+    patch:
+      tags:
+      - Profiles
+      operationId: patchMe
+      summary: Изменить настройки профиля
+      x-implementation-status: planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfilePreferences'
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+              example:
+                id: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
+                mode: BEGINNER
+                demo: true
+                baseCurrency: RUB
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '501':
+          $ref: '#/components/responses/Error501'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/me/onboarding:
+    get:
+      tags:
+      - Profiles
+      operationId: getOnboarding
+      summary: Режим обучения
+      x-implementation-status: planned
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Onboarding'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '501':
+          $ref: '#/components/responses/Error501'
+        default:
+          $ref: '#/components/responses/ApiError'
+    put:
+      tags:
+      - Profiles
+      operationId: putOnboarding
+      summary: Режим обучения
+      x-implementation-status: planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Onboarding'
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Onboarding'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '501':
+          $ref: '#/components/responses/Error501'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/me/risk-profile:
+    get:
+      tags:
+      - Profiles
+      operationId: getRiskProfile
+      summary: Профиль риска
+      x-implementation-status: planned
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RiskProfile'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '501':
+          $ref: '#/components/responses/Error501'
+        default:
+          $ref: '#/components/responses/ApiError'
+    put:
+      tags:
+      - Profiles
+      operationId: putRiskProfile
+      summary: Профиль риска
+      x-implementation-status: planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RiskAnswers'
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RiskProfile'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '501':
+          $ref: '#/components/responses/Error501'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/markets:
+    get:
+      tags:
+      - Market
+      operationId: listMarkets
+      summary: Торговые площадки
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Market'
+              example:
+              - id: MOEX
+                name: Московская биржа
+        '401':
+          $ref: '#/components/responses/Error401'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/instruments:
+    get:
+      tags:
+      - Market
+      operationId: listInstruments
+      summary: Каталог учебных инструментов
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Instrument'
+              example:
+              - id: MOEX:TQBR:SBER
+                symbol: SBER
+                name: Сбербанк
+                marketId: MOEX
+                kind: STOCK
+                currency: RUB
+        '401':
+          $ref: '#/components/responses/Error401'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/instruments/{instrumentId}:
+    get:
+      tags:
+      - Market
+      operationId: getInstrument
+      summary: Карточка инструмента
+      parameters:
+      - name: instrumentId
+        in: path
+        required: true
+        schema:
+          type: string
+          description: Venue-qualified board and ticker or venue-qualified pair.
+          pattern: ^[A-Z0-9]+:[A-Z0-9]+:[A-Z0-9]+$
+          example: MOEX:TQBR:SBER
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Instrument'
+              example:
+                id: MOEX:TQBR:SBER
+                symbol: SBER
+                name: Сбербанк
+                marketId: MOEX
+                kind: STOCK
+                currency: RUB
+        '404':
+          $ref: '#/components/responses/Error404'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/instruments/{instrumentId}/quote:
+    get:
+      tags:
+      - Market
+      operationId: getInstrumentQuote
+      summary: Учебная котировка
+      parameters:
+      - name: instrumentId
+        in: path
+        required: true
+        schema:
+          type: string
+          description: Venue-qualified board and ticker or venue-qualified pair.
+          pattern: ^[A-Z0-9]+:[A-Z0-9]+:[A-Z0-9]+$
+          example: MOEX:TQBR:SBER
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quote'
+              example:
+                instrumentId: MOEX:TQBR:SBER
+                price:
+                  amount: '260.00'
+                  currency: RUB
+                previousClose:
+                  amount: '254.65'
+                  currency: RUB
+                changePercent: '2.10'
+                changePeriod: PREVIOUS_CLOSE
+                source:
+                  kind: SYNTHETIC
+                  name: Учебные данные ИнвестНавигатора
+                  timestamp: '2026-10-30T15:40:00Z'
+                  fetchedAt: '2026-10-30T15:40:00Z'
+                  freshness: SNAPSHOT
+        '404':
+          $ref: '#/components/responses/Error404'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/instruments/{instrumentId}/candles:
+    get:
+      tags:
+      - Market
+      operationId: getInstrumentCandles
+      summary: Дневные свечи SBER
+      parameters:
+      - name: instrumentId
+        in: path
+        required: true
+        schema:
+          type: string
+          description: Venue-qualified board and ticker or venue-qualified pair.
+          pattern: ^[A-Z0-9]+:[A-Z0-9]+:[A-Z0-9]+$
+          example: MOEX:TQBR:SBER
+      - name: interval
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/CandleInterval'
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandleSeries'
+              example:
+                instrumentId: MOEX:TQBR:SBER
+                interval: 1D
+                currency: RUB
+                source:
+                  kind: SYNTHETIC
+                  name: Учебные данные ИнвестНавигатора
+                  timestamp: '2026-10-30T15:40:00Z'
+                  fetchedAt: '2026-10-30T15:40:00Z'
+                  freshness: SNAPSHOT
+                candles:
+                - timestamp: '2026-10-29T15:40:00Z'
+                  open: '252.20'
+                  high: '256.75'
+                  low: '251.30'
+                  close: '254.65'
+                  complete: true
+                  sessionDate: '2026-10-29'
+                - timestamp: '2026-10-30T15:40:00Z'
+                  open: '255.10'
+                  high: '262.40'
+                  low: '253.20'
+                  close: '260.00'
+                  complete: true
+                  sessionDate: '2026-10-30'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/portfolio/overview:
+    get:
+      tags:
+      - Portfolio
+      operationId: getPortfolioOverview
+      summary: Сводка учебного портфеля
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Overview'
+              example:
+                openValue:
+                  amount: '248500.00'
+                  currency: RUB
+                costBasis:
+                  amount: '224000.00'
+                  currency: RUB
+                unrealizedGain:
+                  amount: '24500.00'
+                  currency: RUB
+                unrealizedPercent: '10.94'
+                realizedGain:
+                  amount: '0.00'
+                  currency: RUB
+                allocation:
+                - kind: STOCK
+                  percent: '62'
+                - kind: FUND
+                  percent: '26'
+                - kind: CRYPTO
+                  percent: '12'
+                source:
+                  kind: SYNTHETIC
+                  name: Учебные данные ИнвестНавигатора
+                  timestamp: '2026-10-30T15:40:00Z'
+                  fetchedAt: '2026-10-30T15:40:00Z'
+                  freshness: SNAPSHOT
+                coverage:
+                  pricedPositions: 4
+                  totalPositions: 4
+        '401':
+          $ref: '#/components/responses/Error401'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/portfolio/positions:
+    get:
+      tags:
+      - Portfolio
+      operationId: listPortfolioPositions
+      summary: Позиции учебного портфеля
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Position'
+              example:
+              - instrument:
+                  id: MOEX:TQBR:SBER
+                  symbol: SBER
+                  name: Сбербанк
+                  marketId: MOEX
+                  kind: STOCK
+                  currency: RUB
+                quantity: '120'
+                costBasis:
+                  amount: '28800.00'
+                  currency: RUB
+                value:
+                  amount: '31200.00'
+                  currency: RUB
+                fxToBase: '1'
+        '401':
+          $ref: '#/components/responses/Error401'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/portfolio/transactions:
+    get:
+      tags:
+      - Portfolio
+      operationId: listPortfolioTransactions
+      summary: История учебных сделок
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Transaction'
+              example:
+              - id: 9e089d76-659c-4806-a924-22c7ee15b869
+                instrumentId: MOEX:TQBR:SBER
+                side: BUY
+                quantity: '120'
+                unitPrice:
+                  amount: '240.00'
+                  currency: RUB
+                fee:
+                  amount: '0.00'
+                  currency: RUB
+                timestamp: '2026-10-23T15:40:00Z'
+        '401':
+          $ref: '#/components/responses/Error401'
+        default:
+          $ref: '#/components/responses/ApiError'
+    post:
+      tags:
+      - Portfolio
+      operationId: createPortfolioTransaction
+      summary: Записать учебную сделку
+      description: Клиентский UUID сделки служит ключом идемпотентности в пределах владельца. В будущем продажа 20 SBER по
+        260 RUB с нулевой комиссией даёт 400 RUB реализованного результата, оставляет 100 SBER и открытую стоимость портфеля
+        243300 RUB.
+      x-implementation-status: planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransactionRequest'
+            example:
+              id: a81836a2-ddde-4016-b8a3-e8d3c5327f34
+              instrumentId: MOEX:TQBR:SBER
+              side: SELL
+              quantity: '20'
+              unitPrice:
+                amount: '260.00'
+                currency: RUB
+              fee:
+                amount: '0.00'
+                currency: RUB
+      responses:
+        '201':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+              example:
+                id: a81836a2-ddde-4016-b8a3-e8d3c5327f34
+                instrumentId: MOEX:TQBR:SBER
+                side: SELL
+                quantity: '20'
+                unitPrice:
+                  amount: '260.00'
+                  currency: RUB
+                fee:
+                  amount: '0.00'
+                  currency: RUB
+                timestamp: '2026-10-30T15:40:00Z'
+                realizedGain:
+                  amount: '400.00'
+                  currency: RUB
+        '409':
+          $ref: '#/components/responses/Error409'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '501':
+          $ref: '#/components/responses/Error501'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/chat/conversations:
+    get:
+      tags:
+      - Assistant
+      operationId: listConversations
+      summary: Список учебных диалогов
+      x-implementation-status: planned
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Conversation'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '501':
+          $ref: '#/components/responses/Error501'
+        default:
+          $ref: '#/components/responses/ApiError'
+    post:
+      tags:
+      - Assistant
+      operationId: createConversation
+      summary: Создать учебный диалог
+      x-implementation-status: planned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConversationRequest'
+      responses:
+        '201':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Conversation'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '501':
+          $ref: '#/components/responses/Error501'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/chat/conversations/{conversationId}/messages:
+    get:
+      tags:
+      - Assistant
+      operationId: listChatMessages
+      summary: История учебного диалога
+      description: Новый идентификатор диалога возвращает пустой список. Все записи ограничены владельцем токена.
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          example: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
+      responses:
+        '200':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ChatMessage'
+              example:
+              - id: 1d4832fd-6071-4696-9d17-06cb375ced6d
+                role: USER
+                text: Почему изменилась цена SBER?
+                timestamp: '2026-10-30T15:40:00Z'
+              - id: 75c867ac-18df-4892-8790-09e8e83d51dc
+                role: ASSISTANT
+                text: 'В учебном сценарии SBER стоит 260,00 ₽: +2,10 % к предыдущему закрытию (254,65 ₽). Эти данные показывают
+                  движение цены. Для объяснения причин потребовались бы сведения о событиях компании и рынка. Это учебный
+                  пример.'
+                timestamp: '2026-10-30T15:40:00Z'
+                source:
+                  kind: SYNTHETIC
+                  name: Учебные данные ИнвестНавигатора
+                  timestamp: '2026-10-30T15:40:00Z'
+                  fetchedAt: '2026-10-30T15:40:00Z'
+                  freshness: SNAPSHOT
+                mode: BEGINNER
+                evidence:
+                - id: sber-quote
+                  kind: QUOTE
+                  instrumentId: MOEX:TQBR:SBER
+                  source:
+                    kind: SYNTHETIC
+                    name: Учебные данные ИнвестНавигатора
+                    timestamp: '2026-10-30T15:40:00Z'
+                    fetchedAt: '2026-10-30T15:40:00Z'
+                    freshness: SNAPSHOT
+                evidenceRefs:
+                - sber-quote
+                warnings:
+                - Учебный пример.
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        default:
+          $ref: '#/components/responses/ApiError'
+    post:
+      tags:
+      - Assistant
+      operationId: postChatMessage
+      summary: Ответ на вопрос о SBER
+      description: UUID диалога и сообщения создаёт клиент. В текущем демо используйте instrumentId или контекст INSTRUMENT
+        для SBER. Повтор того же запроса возвращает исходную пару сообщений.
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          example: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatRequest'
+            example:
+              id: 1d4832fd-6071-4696-9d17-06cb375ced6d
+              instrumentId: MOEX:TQBR:SBER
+              text: Почему изменилась цена SBER?
+      responses:
+        '201':
+          description: Успешный ответ.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatTurn'
+              example:
+                user:
+                  id: 1d4832fd-6071-4696-9d17-06cb375ced6d
+                  role: USER
+                  text: Почему изменилась цена SBER?
+                  timestamp: '2026-10-30T15:40:00Z'
+                assistant:
+                  id: 75c867ac-18df-4892-8790-09e8e83d51dc
+                  role: ASSISTANT
+                  text: 'В учебном сценарии SBER стоит 260,00 ₽: +2,10 % к предыдущему закрытию (254,65 ₽). Эти данные показывают
+                    движение цены. Для объяснения причин потребовались бы сведения о событиях компании и рынка. Это учебный
+                    пример.'
+                  timestamp: '2026-10-30T15:40:00Z'
+                  source:
+                    kind: SYNTHETIC
+                    name: Учебные данные ИнвестНавигатора
+                    timestamp: '2026-10-30T15:40:00Z'
+                    fetchedAt: '2026-10-30T15:40:00Z'
+                    freshness: SNAPSHOT
+                  mode: BEGINNER
+                  evidence:
+                  - id: sber-quote
+                    kind: QUOTE
+                    instrumentId: MOEX:TQBR:SBER
+                    source:
+                      kind: SYNTHETIC
+                      name: Учебные данные ИнвестНавигатора
+                      timestamp: '2026-10-30T15:40:00Z'
+                      fetchedAt: '2026-10-30T15:40:00Z'
+                      freshness: SNAPSHOT
+                  evidenceRefs:
+                  - sber-quote
+                  warnings:
+                  - Учебный пример.
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        default:
+          $ref: '#/components/responses/ApiError'
+components:
+  securitySchemes:
+    DemoBearer:
+      type: http
+      scheme: bearer
+  headers:
+    RequestId:
+      description: UUID запроса. Корректный входящий X-Request-ID повторяется в ответе.
+      schema:
+        type: string
+        format: uuid
+        example: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
+  responses:
+    Error400:
+      description: Запрос не прошёл проверку.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: invalid_request
+            message: Проверьте данные запроса.
+            requestId: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
+    Error401:
+      description: Требуется токен владельца.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: unauthorized
+            message: Откройте учебную сессию.
+            requestId: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
+    Error404:
+      description: Ресурс не найден.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: not_found
+            message: Ресурс не найден.
+            requestId: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
+    Error409:
+      description: Запрос конфликтует с сохранёнными данными.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: conflict
+            message: Ключ уже использован для другого запроса.
+            requestId: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
+    Error422:
+      description: Контекст пока недоступен.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: unsupported_context
+            message: Учебный ответ доступен для SBER.
+            requestId: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
+    Error501:
+      description: Операция запланирована.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: not_implemented
+            message: Операция запланирована.
+            requestId: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
+    Error503:
+      description: База данных не готова.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: unavailable
+            message: База данных не готова.
+            requestId: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
+    ApiError:
+      description: Ошибка API.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: internal_error
+            message: Не удалось выполнить запрос.
+            requestId: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
+  schemas:
+    Error:
+      type: object
+      required:
+      - code
+      - message
+      - requestId
+      properties:
+        code:
+          type: string
+          example: invalid_request
+        message:
+          type: string
+          example: Проверьте данные запроса.
+        requestId:
+          type: string
+          format: uuid
+          example: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
+    Health:
+      type: object
+      required:
+      - status
+      properties:
+        status:
+          type: string
+          enum:
+          - ok
+          - unavailable
+          example: ok
+    ExperienceMode:
+      type: string
+      enum:
+      - BEGINNER
+      - PRO
+      example: BEGINNER
+    DemoSessionRequest:
+      type: object
+      required:
+      - mode
+      properties:
+        mode:
+          $ref: '#/components/schemas/ExperienceMode'
+    DemoSession:
+      type: object
+      required:
+      - accessToken
+      - profile
+      properties:
+        accessToken:
+          type: string
+          example: demo_example_token
+        profile:
+          $ref: '#/components/schemas/Profile'
+    Profile:
+      type: object
+      required:
+      - id
+      - mode
+      - demo
+      - baseCurrency
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
+        mode:
+          $ref: '#/components/schemas/ExperienceMode'
+        demo:
+          type: boolean
+          example: true
+        baseCurrency:
+          $ref: '#/components/schemas/Currency'
+        preferences:
+          $ref: '#/components/schemas/ProfilePreferences'
+        onboarding:
+          $ref: '#/components/schemas/Onboarding'
+    Capabilities:
+      type: object
+      required:
+      - demo
+      - accounts
+      - portfolioWrites
+      - dataSource
+      properties:
+        demo:
+          type: boolean
+          example: true
+        accounts:
+          type: boolean
+          example: false
+        portfolioWrites:
+          type: boolean
+          example: false
+        dataSource:
+          $ref: '#/components/schemas/SourceKind'
+    SourceKind:
+      type: string
+      enum:
+      - SYNTHETIC
+      - EXCHANGE
+      - AGGREGATOR
+      - MANUAL
+      example: SYNTHETIC
+    FreshnessStatus:
+      type: string
+      enum:
+      - SNAPSHOT
+      - FRESH
+      - DELAYED
+      - STALE
+      - UNAVAILABLE
+      example: SNAPSHOT
+    DataSource:
+      type: object
+      required:
+      - kind
+      - name
+      - timestamp
+      properties:
+        kind:
+          $ref: '#/components/schemas/SourceKind'
+        name:
+          type: string
+          example: Учебные данные ИнвестНавигатора
+        timestamp:
+          type: string
+          format: date-time
+          description: UTC RFC 3339 timestamp.
+          example: '2026-10-30T15:40:00Z'
+        fetchedAt:
+          type: string
+          format: date-time
+          description: UTC RFC 3339 timestamp.
+          example: '2026-10-30T15:40:00Z'
+        freshness:
+          $ref: '#/components/schemas/FreshnessStatus'
+    ChangePeriod:
+      type: string
+      enum:
+      - PREVIOUS_CLOSE
+      - ROLLING_24H
+      example: PREVIOUS_CLOSE
+    QuoteUnavailableReason:
+      type: string
+      enum:
+      - NO_DATA
+      - PROVIDER_UNAVAILABLE
+      - UNSUPPORTED
+      example: NO_DATA
+    MarketCapabilities:
+      type: object
+      required:
+      - quotes
+      - candles
+      - fx
+      properties:
+        quotes:
+          type: boolean
+          example: true
+        candles:
+          type: boolean
+          example: true
+        fx:
+          type: boolean
+          example: false
+    FxEvidence:
+      type: object
+      required:
+      - fromCurrency
+      - toCurrency
+      - rate
+      - source
+      properties:
+        fromCurrency:
+          $ref: '#/components/schemas/Currency'
+        toCurrency:
+          $ref: '#/components/schemas/Currency'
+        rate:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]+)?$
+          example: '100'
+        source:
+          $ref: '#/components/schemas/DataSource'
+    Currency:
+      type: string
+      pattern: ^[A-Z]{3}$
+      description: ISO 4217 currency code. Crypto symbols are instrument identifiers.
+      example: RUB
+    Money:
+      type: object
+      required:
+      - amount
+      - currency
+      properties:
+        amount:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]+)?$
+          example: '260.00'
+        currency:
+          $ref: '#/components/schemas/Currency'
+    RegisterRequest:
+      type: object
+      required:
+      - email
+      - password
+      properties:
+        email:
+          type: string
+          format: email
+          example: learner@example.com
+        password:
+          type: string
+          minLength: 12
+          format: password
+          example: example-password
+    EmailRequest:
+      type: object
+      required:
+      - email
+      properties:
+        email:
+          type: string
+          format: email
+          example: learner@example.com
+    VerifyEmailRequest:
+      type: object
+      required:
+      - token
+      properties:
+        token:
+          type: string
+          example: example-verification-token
+    LoginRequest:
+      type: object
+      required:
+      - email
+      - password
+      properties:
+        email:
+          type: string
+          format: email
+          example: learner@example.com
+        password:
+          type: string
+          format: password
+          example: example-password
+    RefreshRequest:
+      type: object
+      required:
+      - refreshToken
+      properties:
+        refreshToken:
+          type: string
+          example: example-refresh-token
+    ResetPasswordRequest:
+      type: object
+      required:
+      - token
+      - newPassword
+      properties:
+        token:
+          type: string
+          example: example-reset-token
+        newPassword:
+          type: string
+          minLength: 12
+          format: password
+          example: example-password
+    AuthTokens:
+      type: object
+      required:
+      - accessToken
+      - refreshToken
+      - expiresIn
+      properties:
+        accessToken:
+          type: string
+          example: example-access-token
+        refreshToken:
+          type: string
+          example: example-refresh-token
+        expiresIn:
+          type: integer
+          example: 900
+    ThemePreference:
+      type: string
+      enum:
+      - SYSTEM
+      - LIGHT
+      - DARK
+      example: SYSTEM
+    ProfilePreferences:
+      type: object
+      properties:
+        theme:
+          $ref: '#/components/schemas/ThemePreference'
+        mode:
+          $ref: '#/components/schemas/ExperienceMode'
+        baseCurrency:
+          $ref: '#/components/schemas/Currency'
+    Onboarding:
+      type: object
+      required:
+      - mode
+      properties:
+        mode:
+          $ref: '#/components/schemas/ExperienceMode'
+        completedAt:
+          type: string
+          format: date-time
+          description: UTC RFC 3339 timestamp.
+          example: '2026-10-30T15:40:00Z'
+    RiskAnswer:
+      type: object
+      required:
+      - questionId
+      - optionId
+      properties:
+        questionId:
+          type: string
+          example: investment_horizon
+        optionId:
+          type: string
+          example: over_five_years
+    RiskAnswers:
+      type: object
+      required:
+      - questionnaireVersion
+      - answers
+      properties:
+        questionnaireVersion:
+          type: string
+          example: '1'
+        answers:
+          type: array
+          items:
+            $ref: '#/components/schemas/RiskAnswer'
+    RiskProfile:
+      type: object
+      required:
+      - level
+      properties:
+        level:
+          type: string
+          enum:
+          - CONSERVATIVE
+          - BALANCED
+          - AGGRESSIVE
+          example: CONSERVATIVE
+        assessedAt:
+          type: string
+          format: date-time
+          description: UTC RFC 3339 timestamp.
+          example: '2026-10-30T15:40:00Z'
+        questionnaireVersion:
+          type: string
+          example: '1'
+    Market:
+      type: object
+      required:
+      - id
+      - name
+      properties:
+        id:
+          type: string
+          example: MOEX
+        name:
+          type: string
+          example: Московская биржа
+        capabilities:
+          $ref: '#/components/schemas/MarketCapabilities'
+    InstrumentKind:
+      type: string
+      enum:
+      - STOCK
+      - FUND
+      - CRYPTO
+      example: STOCK
+    Instrument:
+      type: object
+      required:
+      - id
+      - symbol
+      - name
+      - marketId
+      - kind
+      - currency
+      properties:
+        id:
+          type: string
+          description: Venue-qualified board and ticker or venue-qualified pair.
+          pattern: ^[A-Z0-9]+:[A-Z0-9]+:[A-Z0-9]+$
+          example: MOEX:TQBR:SBER
+        symbol:
+          type: string
+          example: SBER
+        name:
+          type: string
+          example: Сбербанк
+        marketId:
+          type: string
+          example: MOEX
+        kind:
+          $ref: '#/components/schemas/InstrumentKind'
+        currency:
+          $ref: '#/components/schemas/Currency'
+    Quote:
+      type: object
+      required:
+      - instrumentId
+      - source
+      properties:
+        instrumentId:
+          type: string
+          description: Venue-qualified board and ticker or venue-qualified pair.
+          pattern: ^[A-Z0-9]+:[A-Z0-9]+:[A-Z0-9]+$
+          example: MOEX:TQBR:SBER
+        price:
+          allOf:
+          - $ref: '#/components/schemas/Money'
+          nullable: true
+        previousClose:
+          allOf:
+          - $ref: '#/components/schemas/Money'
+          nullable: true
+        changePercent:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]+)?$
+          example: '2.10'
+          nullable: true
+        source:
+          $ref: '#/components/schemas/DataSource'
+        changePeriod:
+          $ref: '#/components/schemas/ChangePeriod'
+        unavailableReason:
+          $ref: '#/components/schemas/QuoteUnavailableReason'
+    CandleInterval:
+      type: string
+      enum:
+      - 1D
+      - 1H
+      - 15M
+      example: 1D
+    Candle:
+      type: object
+      required:
+      - timestamp
+      - open
+      - high
+      - low
+      - close
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+          description: UTC RFC 3339 timestamp.
+          example: '2026-10-30T15:40:00Z'
+        open:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]+)?$
+          example: '255.10'
+        high:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]+)?$
+          example: '262.40'
+        low:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]+)?$
+          example: '253.20'
+        close:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]+)?$
+          example: '260.00'
+        volume:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]+)?$
+          example: '45000'
+        complete:
+          type: boolean
+          example: true
+        sessionDate:
+          type: string
+          format: date
+          example: '2026-10-30'
+    CandleSeries:
+      type: object
+      required:
+      - instrumentId
+      - interval
+      - currency
+      - source
+      - candles
+      properties:
+        instrumentId:
+          type: string
+          description: Venue-qualified board and ticker or venue-qualified pair.
+          pattern: ^[A-Z0-9]+:[A-Z0-9]+:[A-Z0-9]+$
+          example: MOEX:TQBR:SBER
+        interval:
+          $ref: '#/components/schemas/CandleInterval'
+        currency:
+          $ref: '#/components/schemas/Currency'
+        source:
+          $ref: '#/components/schemas/DataSource'
+        candles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Candle'
+    Allocation:
+      type: object
+      required:
+      - kind
+      - percent
+      properties:
+        kind:
+          $ref: '#/components/schemas/InstrumentKind'
+        percent:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]+)?$
+          example: '62'
+    PortfolioCoverage:
+      type: object
+      required:
+      - pricedPositions
+      - totalPositions
+      properties:
+        pricedPositions:
+          type: integer
+          minimum: 0
+          example: 4
+        totalPositions:
+          type: integer
+          minimum: 0
+          example: 4
+    PortfolioInsight:
+      type: object
+      required:
+      - code
+      - text
+      properties:
+        code:
+          type: string
+          example: allocation
+        text:
+          type: string
+          example: Акции составляют 62 % учебного портфеля.
+    Overview:
+      type: object
+      required:
+      - openValue
+      - costBasis
+      - unrealizedGain
+      - unrealizedPercent
+      - realizedGain
+      - allocation
+      - source
+      properties:
+        openValue:
+          $ref: '#/components/schemas/Money'
+        costBasis:
+          $ref: '#/components/schemas/Money'
+        unrealizedGain:
+          $ref: '#/components/schemas/Money'
+        unrealizedPercent:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]+)?$
+          example: '10.94'
+        realizedGain:
+          $ref: '#/components/schemas/Money'
+        allocation:
+          type: array
+          items:
+            $ref: '#/components/schemas/Allocation'
+        source:
+          $ref: '#/components/schemas/DataSource'
+        coverage:
+          $ref: '#/components/schemas/PortfolioCoverage'
+        insights:
+          type: array
+          items:
+            $ref: '#/components/schemas/PortfolioInsight'
+    Position:
+      type: object
+      required:
+      - instrument
+      - quantity
+      - costBasis
+      - value
+      - fxToBase
+      properties:
+        instrument:
+          $ref: '#/components/schemas/Instrument'
+        quantity:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]+)?$
+          example: '120'
+        costBasis:
+          $ref: '#/components/schemas/Money'
+        value:
+          $ref: '#/components/schemas/Money'
+        fxToBase:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]+)?$
+          example: '1'
+        fxEvidence:
+          $ref: '#/components/schemas/FxEvidence'
+    TradeSide:
+      type: string
+      enum:
+      - BUY
+      - SELL
+      example: BUY
+    TransactionRequest:
+      type: object
+      required:
+      - id
+      - instrumentId
+      - side
+      - quantity
+      - unitPrice
+      - fee
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
+        instrumentId:
+          type: string
+          description: Venue-qualified board and ticker or venue-qualified pair.
+          pattern: ^[A-Z0-9]+:[A-Z0-9]+:[A-Z0-9]+$
+          example: MOEX:TQBR:SBER
+        side:
+          $ref: '#/components/schemas/TradeSide'
+        quantity:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]+)?$
+          example: '20'
+        unitPrice:
+          $ref: '#/components/schemas/Money'
+        fee:
+          $ref: '#/components/schemas/Money'
+        executedAt:
+          type: string
+          format: date-time
+          description: UTC RFC 3339 timestamp.
+          example: '2026-10-30T15:40:00Z'
+    Transaction:
+      type: object
+      required:
+      - id
+      - instrumentId
+      - side
+      - quantity
+      - unitPrice
+      - fee
+      - timestamp
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
+        instrumentId:
+          type: string
+          description: Venue-qualified board and ticker or venue-qualified pair.
+          pattern: ^[A-Z0-9]+:[A-Z0-9]+:[A-Z0-9]+$
+          example: MOEX:TQBR:SBER
+        side:
+          $ref: '#/components/schemas/TradeSide'
+        quantity:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]+)?$
+          example: '120'
+        unitPrice:
+          $ref: '#/components/schemas/Money'
+        fee:
+          $ref: '#/components/schemas/Money'
+        timestamp:
+          type: string
+          format: date-time
+          description: UTC RFC 3339 timestamp.
+          example: '2026-10-30T15:40:00Z'
+        realizedGain:
+          $ref: '#/components/schemas/Money'
+        recordedAt:
+          type: string
+          format: date-time
+          description: UTC RFC 3339 timestamp.
+          example: '2026-10-30T15:40:00Z'
+        fxEvidence:
+          $ref: '#/components/schemas/FxEvidence'
+    ChatContext:
+      type: object
+      required:
+      - kind
+      properties:
+        kind:
+          type: string
+          enum:
+          - INSTRUMENT
+          - PORTFOLIO
+          example: INSTRUMENT
+        instrumentId:
+          type: string
+          description: Venue-qualified board and ticker or venue-qualified pair.
+          pattern: ^[A-Z0-9]+:[A-Z0-9]+:[A-Z0-9]+$
+          example: MOEX:TQBR:SBER
+    ConversationRequest:
+      type: object
+      required:
+      - id
+      - context
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
+        context:
+          $ref: '#/components/schemas/ChatContext'
+        title:
+          type: string
+          example: Разбор SBER
+    Conversation:
+      type: object
+      required:
+      - id
+      - context
+      - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
+        context:
+          $ref: '#/components/schemas/ChatContext'
+        title:
+          type: string
+          example: Разбор SBER
+        createdAt:
+          type: string
+          format: date-time
+          description: UTC RFC 3339 timestamp.
+          example: '2026-10-30T15:40:00Z'
+    ChatEvidence:
+      type: object
+      required:
+      - id
+      - kind
+      - source
+      properties:
+        id:
+          type: string
+          example: sber-quote
+        kind:
+          type: string
+          enum:
+          - QUOTE
+          - CANDLE
+          - PORTFOLIO
+          - FX
+          example: QUOTE
+        instrumentId:
+          type: string
+          description: Venue-qualified board and ticker or venue-qualified pair.
+          pattern: ^[A-Z0-9]+:[A-Z0-9]+:[A-Z0-9]+$
+          example: MOEX:TQBR:SBER
+        source:
+          $ref: '#/components/schemas/DataSource'
+    ChatCard:
+      type: object
+      required:
+      - kind
+      - title
+      - body
+      properties:
+        kind:
+          type: string
+          enum:
+          - QUOTE
+          - PORTFOLIO
+          - EXPLANATION
+          example: QUOTE
+        title:
+          type: string
+          example: Учебная котировка
+        body:
+          type: string
+          example: 260,00 ₽
+        evidenceRefs:
+          type: array
+          items:
+            type: string
+            example: sber-quote
+    ChatRequest:
+      type: object
+      required:
+      - id
+      - text
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
+        instrumentId:
+          type: string
+          description: Venue-qualified board and ticker or venue-qualified pair.
+          pattern: ^[A-Z0-9]+:[A-Z0-9]+:[A-Z0-9]+$
+          example: MOEX:TQBR:SBER
+        text:
+          type: string
+          minLength: 1
+          maxLength: 600
+          example: Почему изменилась цена SBER?
+        context:
+          $ref: '#/components/schemas/ChatContext'
+        mode:
+          $ref: '#/components/schemas/ExperienceMode'
+    ChatMessage:
+      type: object
+      required:
+      - id
+      - role
+      - text
+      - timestamp
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
+        role:
+          type: string
+          enum:
+          - USER
+          - ASSISTANT
+          example: USER
+        text:
+          type: string
+          example: Почему изменилась цена SBER?
+        timestamp:
+          type: string
+          format: date-time
+          description: UTC RFC 3339 timestamp.
+          example: '2026-10-30T15:40:00Z'
+        source:
+          $ref: '#/components/schemas/DataSource'
+        mode:
+          $ref: '#/components/schemas/ExperienceMode'
+        evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatEvidence'
+        evidenceRefs:
+          type: array
+          items:
+            type: string
+            example: sber-quote
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatCard'
+        warnings:
+          type: array
+          items:
+            type: string
+            example: Учебный пример.
+    ChatTurn:
+      type: object
+      required:
+      - user
+      - assistant
+      properties:
+        user:
+          $ref: '#/components/schemas/ChatMessage'
+        assistant:
+          $ref: '#/components/schemas/ChatMessage'
