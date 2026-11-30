@@ -253,12 +253,43 @@ internal class FeatureViewModel(
         done()
     }
 
-    fun saveSelectedRisk(level: RiskProfile.Level, done: () -> Unit) = action {
-        val owner = mutable.value.profile?.id ?: return@action
+    private suspend fun applySelectedRisk(owner: UUID, level: RiskProfile.Level) {
         val result = repo.assess(level.toRiskAnswers())
         settings.selectedRisk(owner, level)
         loads.remove("risk")?.cancel()
         mutable.update { it.copy(settings = it.settings.copy(selectedRisk = level), risk = ResultState(value = result)) }
+    }
+
+    fun saveSelectedRisk(level: RiskProfile.Level, done: () -> Unit) = action {
+        val owner = mutable.value.profile?.id ?: return@action
+        applySelectedRisk(owner, level)
+        done()
+    }
+
+    fun saveSetupRetake(draft: SetupRetake, done: () -> Unit) = action {
+        val before = mutable.value
+        val owner = before.profile ?: return@action
+        val current = before.setupRetake()
+        if (draft.risk != null && draft.risk != current.risk) {
+            applySelectedRisk(owner.id, draft.risk)
+        }
+        if (draft.theme != current.theme) {
+            val profile = repo.updateProfile(ProfilePreferences(theme = draft.theme))
+            mutable.update { it.copy(profile = profile) }
+        }
+        if (draft.mode != current.mode || draft.experience != current.experience) {
+            val updated = repo.onboard(draft.mode, draft.experience, owner.onboardingCompletedAt)
+            mutable.update {
+                it.copy(
+                    profile = it.profile?.copy(
+                        mode = updated.mode,
+                        experience = updated.experience,
+                        onboardingCompletedAt = updated.completedAt,
+                    ),
+                    settings = it.settings.copy(experience = updated.experience),
+                )
+            }
+        }
         done()
     }
 

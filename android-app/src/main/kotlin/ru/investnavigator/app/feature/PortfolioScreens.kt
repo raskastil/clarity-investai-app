@@ -3,6 +3,7 @@ package ru.investnavigator.app.feature
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,13 +36,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -67,18 +66,36 @@ internal fun PortfolioScreen(
         return
     }
     FeatureColumn(R.string.clarity_screen_main_portfolio, "portfolio_screen") {
-        Text(
-            stringResource(if (profile.demo) R.string.feature_demo_label else R.string.feature_account_label),
-            style = MaterialTheme.typography.labelLarge,
-        )
+        if (profile.demo) {
+            Surface(
+                Modifier.testTag("demo_account_badge"),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                shape = MaterialTheme.shapes.small,
+            ) {
+                Text(
+                    stringResource(R.string.feature_demo_account_badge),
+                    Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
         ActionStatus(state)
         state.pendingTrade?.let { request ->
             FeatureButton(R.string.feature_pending_trade, "portfolio_pending_trade", !state.busy) {
                 resumeTrade(request.instrumentId, request.side)
             }
         }
-        ResultBlock(state.portfolio, { model.portfolio(true) }) { (overview, _) ->
-            PortfolioSummary(overview, pro = profile.mode == ExperienceMode.PRO)
+        val openHoldings = { if (holdings == null) showAssets = true else holdings() }
+        if (state.portfolio.loading) LoadingMark()
+        ErrorLine(state.portfolio.error) { model.portfolio(true) }
+        val overview = state.portfolio.value?.overview
+        if (overview != null) PortfolioSummary(overview, pro = profile.mode == ExperienceMode.PRO)
+        ClarityActions(
+            R.string.clarity_screen_assets, "open_holdings", openHoldings,
+            R.string.feature_ledger, "open_ledger", history,
+        )
+        if (overview != null) {
             if (overview.allocation.isNotEmpty()) {
                 HorizontalDivider()
                 SectionTitle(R.string.feature_allocation)
@@ -86,12 +103,7 @@ internal fun PortfolioScreen(
             }
             HorizontalDivider()
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.clarity_screen_ai_recommendations),
-                    Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Box(Modifier.weight(1f)) { SectionTitle(R.string.clarity_screen_ai_recommendations) }
                 val limitsLabel = stringResource(R.string.clarity_screen_ai_limits)
                 IconButton(
                     onClick = { showLimits = true },
@@ -109,7 +121,10 @@ internal fun PortfolioScreen(
                 insight?.text ?: stringResource(R.string.clarity_screen_portfolio_prompt),
                 Modifier.testTag(if (insight == null) "portfolio_prompt" else "insight_${insight.code}"),
             )
-            OutlinedButton(onClick = ask, enabled = !state.busy, modifier = Modifier.testTag("ask_portfolio")) {
+            OutlinedButton(
+                onClick = ask, enabled = !state.busy, shape = MaterialTheme.shapes.small,
+                modifier = Modifier.heightIn(min = ClaritySpacing.touch).testTag("ask_portfolio"),
+            ) {
                 Text(stringResource(R.string.clarity_screen_ask_ai))
             }
             HorizontalDivider()
@@ -120,17 +135,6 @@ internal fun PortfolioScreen(
                 DemoNewsSource(overview.source)
             } else {
                 Text(stringResource(R.string.clarity_screen_news_unavailable))
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = { if (holdings == null) showAssets = true else holdings() },
-                modifier = Modifier.weight(1f).testTag("open_holdings"),
-            ) {
-                Text(stringResource(R.string.clarity_screen_assets), textAlign = TextAlign.Center)
-            }
-            OutlinedButton(onClick = history, modifier = Modifier.weight(1f).testTag("open_ledger")) {
-                Text(stringResource(R.string.feature_ledger), textAlign = TextAlign.Center)
             }
         }
     }
@@ -148,11 +152,14 @@ internal fun PortfolioScreen(
 
 @Composable
 private fun PortfolioSummary(overview: Overview, pro: Boolean) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val colors = MaterialTheme.colorScheme
+    FeatureCard(colors = CardDefaults.cardColors(
+        containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
+    )) {
         Text(stringResource(R.string.feature_open_value), style = MaterialTheme.typography.labelLarge)
         Text(
             moneyText(overview.openValue), Modifier.testTag("portfolio_value"),
-            style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.displaySmall.clarityNumbers(),
         )
         Text(
             stringResource(
@@ -161,8 +168,9 @@ private fun PortfolioSummary(overview: Overview, pro: Boolean) {
                 signed(overview.unrealizedPercent, decimalText(overview.unrealizedPercent)),
             ),
             color = moveColor(overview.unrealizedGain.amount),
+            style = MaterialTheme.typography.bodyMedium.clarityNumbers(),
         )
-        if (pro) {
+        AnimatedVisibility(pro) {
             Text(stringResource(R.string.clarity_screen_since_purchase), style = MaterialTheme.typography.bodySmall)
         }
         val dailyGain = overview.dailyGain
@@ -175,24 +183,27 @@ private fun PortfolioSummary(overview: Overview, pro: Boolean) {
                 stringResource(R.string.clarity_screen_result_with_percent,
                     signed(dailyGain.amount, moneyText(dailyGain)), signed(dailyPercent, decimalText(dailyPercent, 2))),
                 Modifier.testTag("portfolio_daily"), color = moveColor(dailyGain.amount),
+                style = MaterialTheme.typography.bodyLarge.clarityNumbers(),
             )
-            if (pro) {
-                overview.previousOpenValue?.let {
+            overview.previousOpenValue?.let {
+                AnimatedVisibility(pro) {
                     Text(stringResource(R.string.clarity_screen_daily_baseline, moneyText(it)),
-                        style = MaterialTheme.typography.bodySmall)
+                        style = MaterialTheme.typography.bodySmall.clarityNumbers())
                 }
             }
         } else {
             Text(stringResource(R.string.clarity_screen_daily_unavailable), style = MaterialTheme.typography.bodySmall)
         }
-        if (pro) {
-            Text(stringResource(R.string.feature_cost_basis, moneyText(overview.costBasis)),
-                style = MaterialTheme.typography.bodySmall)
-            Text(
-                stringResource(R.string.feature_realized,
-                    signed(overview.realizedGain.amount, moneyText(overview.realizedGain))),
-                style = MaterialTheme.typography.bodySmall,
-            )
+        AnimatedVisibility(pro) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.feature_cost_basis, moneyText(overview.costBasis)),
+                    style = MaterialTheme.typography.bodySmall.clarityNumbers())
+                Text(
+                    stringResource(R.string.feature_realized,
+                        signed(overview.realizedGain.amount, moneyText(overview.realizedGain))),
+                    style = MaterialTheme.typography.bodySmall.clarityNumbers(),
+                )
+            }
         }
         overview.coverage?.let { coverage ->
             if (pro || coverage.pricedPositions < coverage.totalPositions) {
@@ -279,7 +290,7 @@ private fun AllocationRing(allocation: List<Allocation>) {
         Text(
             stringResource(R.string.clarity_screen_percent, decimalText(activePart.percent)),
             Modifier.clearAndSetSemantics {},
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleLarge.clarityNumbers(),
         )
     }
     Column(Modifier.selectableGroup()) {
@@ -297,7 +308,10 @@ private fun AllocationRing(allocation: List<Allocation>) {
             ) {
                 Box(Modifier.size(8.dp).background(colors[part.kind.ordinal], CircleShape))
                 Text(stringResource(kindLabel(part.kind)), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                Text(stringResource(R.string.clarity_screen_percent, decimalText(part.percent)), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    stringResource(R.string.clarity_screen_percent, decimalText(part.percent)),
+                    style = MaterialTheme.typography.bodyMedium.clarityNumbers(),
+                )
             }
         }
     }
@@ -330,13 +344,13 @@ private val Instrument.baseSymbol: String get() = symbol.substringBefore('/')
 private fun HoldingRow(position: Position, quote: Quote?, open: () -> Unit) {
     val item = position.instrument
     Column(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open)
-            .testTag("holding_${item.id}").padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxWidth().heightIn(min = ClaritySpacing.touch).clickable(role = Role.Button, onClick = open)
+            .testTag("holding_${item.id}").padding(vertical = ClaritySpacing.item),
+        verticalArrangement = Arrangement.spacedBy(ClaritySpacing.item),
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(item.symbol, style = MaterialTheme.typography.titleMedium)
-            Text(item.name, Modifier.weight(1f), textAlign = TextAlign.End, style = MaterialTheme.typography.bodyMedium)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(item.symbol, style = MaterialTheme.typography.titleLarge)
+            Text(item.name, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
         val value = when (position.valuationStatus) {
             Position.ValuationStatus.MISSING_QUOTE -> stringResource(R.string.feature_valuation_missing_quote)
@@ -352,15 +366,26 @@ private fun HoldingRow(position: Position, quote: Quote?, open: () -> Unit) {
         val changeLabel = if ((position.dailyBasis ?: quote?.changePeriod) == ChangePeriod.ROLLING_24H) {
             R.string.clarity_screen_holding_24h
         } else R.string.clarity_screen_holding_daily
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuoteMetric(Modifier.weight(1f), stringResource(R.string.clarity_screen_holding_quantity), quantity)
-            QuoteMetric(Modifier.weight(1.3f), stringResource(R.string.clarity_screen_holding_value), value)
-            QuoteMetric(
-                Modifier.weight(1f), stringResource(changeLabel),
-                change?.let { stringResource(R.string.clarity_screen_percent, signed(it, decimalText(it, 2))) }
-                    ?: stringResource(R.string.clarity_screen_value_unavailable),
-                color = moveColor(change),
-            )
+        val changeValue = change?.let { stringResource(R.string.clarity_screen_percent, signed(it, decimalText(it, 2))) }
+            ?: stringResource(R.string.clarity_screen_value_unavailable)
+        val quantityLabel = stringResource(R.string.clarity_screen_holding_quantity)
+        val valueLabel = stringResource(R.string.clarity_screen_holding_value)
+        val changeTitle = stringResource(changeLabel)
+        val color = moveColor(change)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (stackClarityActions(maxWidth)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    HoldingMetric(quantityLabel, quantity, Modifier.fillMaxWidth(), inline = true)
+                    HoldingMetric(valueLabel, value, Modifier.fillMaxWidth(), inline = true)
+                    HoldingMetric(changeTitle, changeValue, Modifier.fillMaxWidth(), color, inline = true)
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(ClaritySpacing.item)) {
+                    HoldingMetric(quantityLabel, quantity, Modifier.weight(1f))
+                    HoldingMetric(valueLabel, value, Modifier.weight(1.3f))
+                    HoldingMetric(changeTitle, changeValue, Modifier.weight(1f), color)
+                }
+            }
         }
         if (quote?.source?.freshness in listOf(FreshnessStatus.DELAYED, FreshnessStatus.STALE)) {
             quote?.source?.let { SourceLine(it) }
@@ -369,6 +394,33 @@ private fun HoldingRow(position: Position, quote: Quote?, open: () -> Unit) {
             Text(stringResource(R.string.feature_valuation_missing_cost), style = MaterialTheme.typography.bodySmall)
         }
         position.fxSource?.let { SourceLine(it) }
+    }
+}
+
+@Composable
+private fun HoldingMetric(
+    label: String,
+    value: String,
+    modifier: Modifier,
+    color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
+    inline: Boolean = false,
+) {
+    val title: @Composable (Modifier) -> Unit = {
+        Text(label, it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    val amount: @Composable (Modifier) -> Unit = {
+        Text(value, it, style = MaterialTheme.typography.bodyMedium.clarityNumbers(), color = color)
+    }
+    if (inline) {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(ClaritySpacing.item), verticalAlignment = Alignment.CenterVertically) {
+            title(Modifier.weight(1f))
+            amount(Modifier.weight(1f))
+        }
+    } else {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            title(Modifier)
+            amount(Modifier)
+        }
     }
 }
 
@@ -394,17 +446,26 @@ internal fun LedgerScreen(
             val rows = if (selectedTrade == null) sorted else listOf(selectedTrade) + sorted.filter { it.id != selected }
             rows.forEach { trade ->
                 key(trade.id) {
-                    OutlinedCard(
+                    Card(
                         onClick = { instrument(trade.instrumentId) },
-                        modifier = Modifier.fillMaxWidth().testTag("transaction_${trade.id}"),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = ClaritySpacing.touch).testTag("transaction_${trade.id}"),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     ) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Column(Modifier.padding(ClaritySpacing.screen), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(stringResource(R.string.feature_transaction_title, stringResource(sideLabel(trade.side)),
                                 trade.instrumentId.substringAfterLast(':')), style = MaterialTheme.typography.titleMedium)
-                            Text(stringResource(R.string.feature_transaction_details, decimalText(trade.quantity), moneyText(trade.unitPrice)))
-                            Text(stringResource(R.string.feature_fee_value, moneyText(trade.fee)))
-                            Text(marketDateText(trade.timestamp))
-                            trade.realizedGain?.let { Text(stringResource(R.string.feature_realized, signed(it.amount, moneyText(it)))) }
+                            Text(
+                                stringResource(R.string.feature_transaction_details, decimalText(trade.quantity), moneyText(trade.unitPrice)),
+                                style = MaterialTheme.typography.bodyMedium.clarityNumbers(),
+                            )
+                            Text(stringResource(R.string.feature_fee_value, moneyText(trade.fee)), style = MaterialTheme.typography.bodySmall.clarityNumbers())
+                            Text(marketDateText(trade.timestamp), style = MaterialTheme.typography.bodySmall.clarityNumbers())
+                            trade.realizedGain?.let {
+                                Text(
+                                    stringResource(R.string.feature_realized, signed(it.amount, moneyText(it))),
+                                    color = moveColor(it.amount), style = MaterialTheme.typography.bodyMedium.clarityNumbers(),
+                                )
+                            }
                         }
                     }
                 }
@@ -436,7 +497,7 @@ internal fun TradeScreen(
     var reviewing by rememberSaveable(id, side) { mutableStateOf(false) }
     var requestId by rememberSaveable(id, side) { mutableStateOf(UUID.randomUUID().toString()) }
     val focus = LocalFocusManager.current
-    val title = if (side == TradeSide.BUY) R.string.clarity_screen_trade_buy else R.string.clarity_screen_trade_sell
+    val title = sideLabel(side)
 
     ModalBottomSheet(
         onDismissRequest = { if (!state.busy) back() },
@@ -444,9 +505,9 @@ internal fun TradeScreen(
     ) {
         Column(
             Modifier.fillMaxWidth().testTag("trade_screen").semantics { testTagsAsResourceId = true }
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .imePadding().verticalScroll(rememberScrollState())
+                .padding(start = ClaritySpacing.screen, end = ClaritySpacing.screen, bottom = ClaritySpacing.section),
+            verticalArrangement = Arrangement.spacedBy(ClaritySpacing.item),
         ) {
             SectionTitle(if (reviewing || retrying != null) R.string.feature_review_trade else title)
             Text(stringResource(R.string.clarity_screen_trade_simulator), style = MaterialTheme.typography.bodySmall)
@@ -468,14 +529,11 @@ internal fun TradeScreen(
                 val enabled = !state.busy && pending == null
                 if (reviewing && request != null) {
                     TradeSummary(request)
-                    FeatureButton(
-                        if (side == TradeSide.BUY) R.string.feature_record_buy else R.string.feature_record_sell,
-                        "trade_confirm", enabled,
-                    ) {
-                        reviewing = false
-                        model.submitTrade(request, done)
-                    }
-                    TextButton(onClick = { reviewing = false }) { Text(stringResource(R.string.clarity_screen_trade_edit)) }
+                    ClarityActions(
+                        title, "trade_confirm", { model.submitTrade(request, done) },
+                        R.string.clarity_screen_trade_edit, "trade_edit", { reviewing = false },
+                        enabled = enabled,
+                    )
                 } else {
                     Text(stringResource(R.string.feature_instrument_title, instrument.symbol, instrument.name),
                         style = MaterialTheme.typography.titleMedium)
@@ -524,7 +582,7 @@ internal fun TradeScreen(
                                 requestId = UUID.randomUUID().toString()
                             },
                             enabled = enabled,
-                            modifier = Modifier.testTag("trade_use_quote"),
+                            modifier = Modifier.heightIn(min = ClaritySpacing.touch).testTag("trade_use_quote"),
                         ) {
                             Text(stringResource(R.string.feature_use_quote, moneyText(marketPrice)))
                         }
@@ -545,7 +603,10 @@ internal fun TradeScreen(
                     }
                 }
             }
-            TextButton(onClick = back, enabled = !state.busy, modifier = Modifier.testTag("navigate_back")) {
+            TextButton(
+                onClick = back, enabled = !state.busy,
+                modifier = Modifier.heightIn(min = ClaritySpacing.touch).testTag("navigate_back"),
+            ) {
                 Text(stringResource(R.string.feature_cancel))
             }
         }
@@ -560,6 +621,7 @@ private fun TradeField(value: String, label: String, tag: String, enabled: Boole
         modifier = Modifier.fillMaxWidth().testTag(tag),
         enabled = enabled,
         singleLine = true,
+        textStyle = MaterialTheme.typography.bodyLarge.clarityNumbers(),
         label = { Text(label) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         isError = error != null,
@@ -604,8 +666,11 @@ private fun TradeTime(time: OffsetDateTime?, enabled: Boolean, select: (OffsetDa
 private fun TradeSummary(request: TransactionRequest) {
     Text(stringResource(R.string.feature_transaction_title, stringResource(sideLabel(request.side)),
         request.instrumentId.substringAfterLast(':')), style = MaterialTheme.typography.titleMedium)
-    Text(stringResource(R.string.clarity_screen_trade_units_summary, decimalText(request.quantity), moneyText(request.unitPrice)))
-    Text(stringResource(R.string.feature_fee_value, moneyText(request.fee)))
+    Text(
+        stringResource(R.string.clarity_screen_trade_units_summary, decimalText(request.quantity), moneyText(request.unitPrice)),
+        style = MaterialTheme.typography.bodyLarge.clarityNumbers(),
+    )
+    Text(stringResource(R.string.feature_fee_value, moneyText(request.fee)), style = MaterialTheme.typography.bodyMedium.clarityNumbers())
     val gross = request.quantity.toBigDecimal() * request.unitPrice.amount.toBigDecimal()
     val fee = request.fee.amount.toBigDecimal()
     val total = if (request.side == TradeSide.BUY) gross + fee else gross - fee
@@ -614,7 +679,7 @@ private fun TradeSummary(request: TransactionRequest) {
             if (request.side == TradeSide.BUY) R.string.clarity_screen_trade_total_buy else R.string.clarity_screen_trade_total_sell,
             moneyText(Money(total.toPlainString(), request.unitPrice.currency)),
         ),
-        style = MaterialTheme.typography.titleSmall,
+        style = MaterialTheme.typography.titleMedium.clarityNumbers(),
     )
     Text(stringResource(R.string.clarity_screen_trade_time_value,
         request.executedAt?.let(::dateText) ?: stringResource(R.string.clarity_screen_trade_time_save)))

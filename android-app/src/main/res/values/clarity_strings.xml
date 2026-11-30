@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="feature_retake_onboarding">Пройти онбординг заново</string>
+    <string name="feature_demo_account_badge">Демо-счёт</string>
+    <string name="feature_demo_profile">Учебный профиль</string>
+    <string name="feature_profile_document_preview">Предпросмотр документа</string>
+    <string name="feature_assistant_tab">Помощник</string>
     <string name="feature_preferences">Предпочтения</string>
     <string name="feature_settings">Настройки</string>
     <string name="feature_active_mode">Режим %1$s</string>

@@ -20,6 +20,23 @@ internal data class SetupDraft(
         get() = modeOverride ?: experience?.suggestedMode ?: ExperienceMode.BEGINNER
 }
 
+internal data class SetupRetake(
+    val experience: InvestingExperience?,
+    val risk: RiskProfile.Level?,
+    val mode: ExperienceMode,
+    val theme: ThemePreference,
+)
+
+internal fun FeatureState.setupRetake(): SetupRetake {
+    val owner = checkNotNull(profile)
+    return SetupRetake(
+        experience = owner.experience ?: settings.experience,
+        risk = risk.value?.level ?: settings.selectedRisk,
+        mode = owner.mode,
+        theme = owner.theme ?: ThemePreference.SYSTEM,
+    )
+}
+
 internal enum class ProfileAvatar { INITIAL, LEAF, SPARK }
 
 internal val setupMarketIds = setOf("MOEX", "SPB", "NASDAQ", "NYSE", "CRYPTO", "FOREX")
