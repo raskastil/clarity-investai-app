@@ -72,8 +72,8 @@ class ProfileIntegrationTest {
             assertEquals(204, app.request("demo/reset", "POST", bearer = first).status)
             assertEquals(firstId, resetOwner.get())
             assertEquals(firstId, app.ownerId(first))
-            assertEquals(4, JsonParser.parseString(app.request("portfolio/transactions", bearer = first).body).asJsonArray.size())
-            assertEquals(5, JsonParser.parseString(app.request("portfolio/transactions", bearer = second).body).asJsonArray.size())
+            assertEquals(5, JsonParser.parseString(app.request("portfolio/transactions", bearer = first).body).asJsonArray.size())
+            assertEquals(6, JsonParser.parseString(app.request("portfolio/transactions", bearer = second).body).asJsonArray.size())
             assertEquals("BEGINNER", app.request("me", bearer = first).json.get("mode").asString)
             app.db.connection.use { db ->
                 assertEquals(listOf(secondId), db.query("SELECT owner_id FROM chat_turn") { rows ->
