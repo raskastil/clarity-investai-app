@@ -130,6 +130,13 @@ INVEST_PORT=18080 INVEST_JDBC_URL=jdbc:postgresql://127.0.0.1:55432/invest \
 через `MARKET_MOEX_QUOTES=true` и `MARKET_MOEX_HISTORY=true` при подтверждённом
 праве использования и доступе к источнику.
 
+`GET /v1/instruments/{instrumentId}/order-book` возвращает снимок стакана L2.
+В демо-сессии SBER получает синтетические уровни, меняющиеся каждые пять секунд.
+Для подключённого аккаунта стакан MOEX требует подписки. При
+`MARKET_DATA_MODE=live` и `MARKET_KRAKEN_DEPTH=true` доступен публичный
+Kraken Spot REST для BTC/USD и ETH/USD. `observedAt` хранит время получения
+снимка сервером в UTC. Каждый ответ содержит до 20 уровней с каждой стороны.
+
 Ассистент по умолчанию строит ответы на сервере из проверенных источников.
 `ASSISTANT_PROVIDER=ollama` использует локальный Ollama, а
 `ASSISTANT_PROVIDER=openai-compatible` использует настроенный HTTPS-адрес.

@@ -130,7 +130,7 @@ internal fun Application.investApp(database: Database, config: FeatureConfig = F
         accountRoutes(accounts)
         installMarketRoutes(
             market,
-            resolveDemo = { accounts.requireOwner(it).syntheticDataset },
+            requireOwner = accounts::requireOwner,
             respondError = { call, status, code ->
                 val message = if (status == HttpStatusCode.NotFound) "Инструмент не найден." else "Проверьте данные запроса."
                 call.sendError(status, code, message)

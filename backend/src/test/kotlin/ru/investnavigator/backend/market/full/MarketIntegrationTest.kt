@@ -2,6 +2,10 @@ package ru.investnavigator.backend.market.full
 
 import org.postgresql.ds.PGSimpleDataSource
 import ru.investnavigator.api.models.FreshnessStatus
+import ru.investnavigator.api.models.OrderBookAvailability
+import ru.investnavigator.api.models.OrderBookFreshness
+import ru.investnavigator.api.models.OrderBookSource
+import ru.investnavigator.api.models.OrderBookUnavailableReason
 import ru.investnavigator.api.models.QuoteUnavailableReason
 import ru.investnavigator.api.models.SourceKind
 import ru.investnavigator.backend.market.full.MarketServiceTest.Companion.BTC
@@ -84,6 +88,57 @@ class MarketIntegrationTest {
             assertTrue(dates.size <= 366)
             assertEquals(FreshnessStatus.SNAPSHOT, instrumentSeries.source.freshness)
         }
+    }
+
+    @Test
+    fun onlyDemoOwnersGetRepeatableSyntheticSberDepthAndItsUpdatesDoNotRepriceQuotes() {
+        val url = System.getenv("MARKET_TEST_DB_URL") ?: return
+        val datasource = PGSimpleDataSource().apply { setUrl(url) }
+        val clock = AdjustableClock()
+        val service = MarketService(datasource, clock = clock, http = MarketHttp { error("Unexpected market request") })
+        val quote = service.quote(true, SBER)
+        val first = assertNotNull(service.orderBook(true, true, SBER, 10)?.snapshot)
+        assertEquals(OrderBookSource.DEMO_SYNTHETIC, first.source)
+        assertEquals(testTime, first.observedAt.toInstant())
+        clock.advance(4)
+        assertEquals(first, service.orderBook(true, true, SBER, 10)?.snapshot)
+        clock.advance(1)
+        val second = assertNotNull(service.orderBook(true, true, SBER, 10)?.snapshot)
+        assertEquals(testTime.plusSeconds(5), second.observedAt.toInstant())
+        assertTrue(first.bids != second.bids && first.asks != second.asks)
+        assertEquals(second.bids.first(), service.orderBook(true, true, SBER, 1)?.snapshot?.bids?.single())
+        assertEquals(quote, service.quote(true, SBER))
+        assertEquals(OrderBookUnavailableReason.SUBSCRIPTION_REQUIRED, service.orderBook(false, true, SBER, 10)?.unavailableReason)
+        assertEquals(OrderBookUnavailableReason.UNSUPPORTED_INSTRUMENT,
+            service.orderBook(true, true, "DEMOCRYPTO:BTC:USD", 10)?.unavailableReason)
+        assertNull(service.orderBook(true, true, BTC, 10))
+    }
+
+    @Test
+    fun optInPublicKrakenOrderBook() {
+        if (System.getenv("MARKET_KRAKEN_DEPTH_SMOKE") != "1") return
+        val public = PublicMarketHttp()
+        val transport = MarketHttp { url ->
+            try {
+                public.get(url)
+            } catch (error: IOException) {
+                println("${url.host}${url.encodedPath} ${error.javaClass.simpleName}: ${error.message}")
+                throw error
+            }
+        }
+        val service = MarketService(noDemoDatabase(), MarketConfig(krakenDepthEnabled = true), http = transport)
+        val book = assertNotNull(service.orderBook(false, false, BTC, 3))
+        assertEquals(OrderBookAvailability.AVAILABLE, book.availability, book.unavailableReason?.value)
+        val snapshot = assertNotNull(book.snapshot)
+        assertEquals(OrderBookSource.KRAKEN_SPOT_REST, snapshot.source)
+        assertEquals(OrderBookFreshness.FRESH, snapshot.freshness)
+        assertEquals("BTC/USD", snapshot.symbol)
+        assertEquals(3, snapshot.bids.size)
+        assertEquals(3, snapshot.asks.size)
+        val spread = snapshot.asks.first().price.toBigDecimal() - snapshot.bids.first().price.toBigDecimal()
+        assertTrue(spread.signum() >= 0)
+        assertEquals(spread.text(), snapshot.spread)
+        println("$BTC ${snapshot.source} observedAt=${snapshot.observedAt} bids=${snapshot.bids.size} asks=${snapshot.asks.size}")
     }
 
     @Test
