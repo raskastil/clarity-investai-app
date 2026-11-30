@@ -3,18 +3,22 @@ package ru.investnavigator.app.chart
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.google.gson.Gson
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import java.util.Locale
 
 private const val chartPage = "file:///android_asset/chart/index.html"
 private const val attributionUrl = "https://www.tradingview.com/"
@@ -34,36 +38,75 @@ internal data class Candle(
 @Composable
 internal fun CandleChart(
     candles: List<Candle>,
+    intraday: Boolean,
     modifier: Modifier = Modifier,
     dark: Boolean = isSystemInDarkTheme(),
-    useCandles: Boolean = true
+    accent: Color,
+    useCandles: Boolean,
+    showVolume: Boolean,
+    showAverage: Boolean,
+    selected: Int,
+    description: String,
+    onSelect: (Int) -> Unit,
 ) {
-    val payload = remember(candles) {
-        val points = candles.map { candle ->
+    val payload = remember(candles, intraday) {
+        chartJson.toJson(candles.map { candle ->
+            val day = candle.sessionDate ?: candle.timestamp.withOffsetSameInstant(ZoneOffset.UTC).toLocalDate()
             ChartPoint(
-                (candle.sessionDate ?: candle.timestamp.withOffsetSameInstant(ZoneOffset.UTC).toLocalDate()).toString(),
-                candle.open.toDouble(),
-                candle.high.toDouble(),
-                candle.low.toDouble(),
-                candle.close.toDouble()
+                time = if (intraday) candle.timestamp.toEpochSecond() else day.toString(),
+                open = candle.open.toDouble(),
+                high = candle.high.toDouble(),
+                low = candle.low.toDouble(),
+                close = candle.close.toDouble(),
+                volume = candle.volume?.toDouble(),
             )
-        }
-        chartJson.toJson(points)
+        })
+    }
+    val accentHex = String.format(Locale.ROOT, "#%06x", accent.toArgb() and 0xffffff)
+    val options = remember(dark, accentHex, intraday, useCandles, showVolume, showAverage) {
+        chartJson.toJson(ChartOptions(dark, accentHex, intraday, useCandles, showVolume, showAverage))
     }
     AndroidView(
         factory = ::LocalCandleView,
         modifier = modifier,
         onReset = null,
-        onRelease = { it.destroy() },
-        update = { it.render(payload, dark, useCandles) }
+        onRelease = {
+            it.removeJavascriptInterface("ChartSelection")
+            it.destroy()
+        },
+        update = {
+            it.contentDescription = description
+            it.onSelect = onSelect
+            it.render(payload, options, selected)
+        },
     )
 }
 
-private data class ChartPoint(val time: String, val open: Double, val high: Double, val low: Double, val close: Double)
+private data class ChartPoint(
+    val time: Any,
+    val open: Double,
+    val high: Double,
+    val low: Double,
+    val close: Double,
+    val volume: Double?,
+)
+
+private data class ChartOptions(
+    val dark: Boolean,
+    val accent: String,
+    val intraday: Boolean,
+    val candles: Boolean,
+    val volume: Boolean,
+    val average: Boolean,
+)
 
 private class LocalCandleView(context: Context) : WebView(context) {
     private var pageReady = false
-    private var script: String? = null
+    private var payload: String? = null
+    private var options: String? = null
+    private var revision = 0
+    private var selected = -1
+    var onSelect: (Int) -> Unit = {}
 
     init {
         settings.javaScriptEnabled = true
@@ -71,11 +114,12 @@ private class LocalCandleView(context: Context) : WebView(context) {
         settings.allowFileAccess = false
         settings.allowContentAccess = false
         settings.blockNetworkLoads = true
+        addJavascriptInterface(SelectionBridge(), "ChartSelection")
         webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String) {
                 if (url == chartPage) {
                     pageReady = true
-                    script?.let { evaluateJavascript(it, null) }
+                    renderData()
                 }
             }
 
@@ -93,11 +137,29 @@ private class LocalCandleView(context: Context) : WebView(context) {
         loadUrl(chartPage)
     }
 
-    fun render(payload: String, dark: Boolean, useCandles: Boolean) {
-        contentDescription = if (useCandles) "График дневных свечей" else "Линейный график цен закрытия"
-        val next = "window.renderCandles($payload, $dark, $useCandles)"
-        if (next == script) return
-        script = next
-        if (pageReady) evaluateJavascript(next, null)
+    fun render(nextPayload: String, nextOptions: String, nextSelection: Int) {
+        val dataChanged = payload != nextPayload
+        val renderChanged = dataChanged || options != nextOptions
+        val selectionChanged = selected != nextSelection
+        if (dataChanged) revision++
+        payload = nextPayload
+        options = nextOptions
+        selected = nextSelection
+        if (!pageReady) return
+        if (renderChanged) renderData()
+        else if (selectionChanged) evaluateJavascript("window.selectBar($selected)", null)
+    }
+
+    private fun renderData() {
+        val data = payload ?: return
+        val style = options ?: return
+        evaluateJavascript("window.renderChart($data, $style, $revision, $selected)", null)
+    }
+
+    private inner class SelectionBridge {
+        @JavascriptInterface
+        fun select(dataRevision: Int, index: Int) {
+            post { if (dataRevision == revision) onSelect(index) }
+        }
     }
 }
