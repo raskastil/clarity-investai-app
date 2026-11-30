@@ -44,6 +44,10 @@ class PortfolioIntegrationTest {
         assertEquals(1, partial.getAsJsonObject("coverage").get("pricedPositions").asInt)
         assertEquals(2, partial.getAsJsonObject("coverage").get("totalPositions").asInt)
         assertTrue(partial.insight("missing_quote"))
+        assertFalse(partial.has("previousOpenValue"))
+        assertFalse(partial.has("dailyGain"))
+        assertFalse(partial.has("dailyPercent"))
+        assertFalse(partial.has("dailyBasis"))
         assertEquals(
             "MISSING_QUOTE",
             app.positions(bearer).first { it.getAsJsonObject("instrument").get("id").asString == app.market.fund.id }
