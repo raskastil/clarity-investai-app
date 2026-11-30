@@ -29,6 +29,8 @@ jobs:
           java-version: '17.0.15+6'
       - uses: gradle/actions/setup-gradle@v4
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - run: ./gradlew --no-daemon :api-client:check :backend:check :backend:installDist :android-app:testDebugUnitTest :android-app:assembleDebug
       - uses: actions/setup-python@v5
