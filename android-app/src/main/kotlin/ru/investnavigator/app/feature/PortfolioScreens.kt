@@ -324,6 +324,8 @@ internal fun HoldingsScreen(
     }
 }
 
+private val Instrument.baseSymbol: String get() = symbol.substringBefore('/')
+
 @Composable
 private fun HoldingRow(position: Position, quote: Quote?, open: () -> Unit) {
     val item = position.instrument
@@ -345,7 +347,7 @@ private fun HoldingRow(position: Position, quote: Quote?, open: () -> Unit) {
             quote.price != null && quote.changePeriod != null && quote.source.freshness != FreshnessStatus.UNAVAILABLE
         }
         val change = position.dailyPercent ?: quoteChange
-        val quantity = if (item.kind == InstrumentKind.CRYPTO) "${decimalText(position.quantity)} ${item.symbol}"
+        val quantity = if (item.kind == InstrumentKind.CRYPTO) "${decimalText(position.quantity)} ${item.baseSymbol}"
         else stringResource(R.string.clarity_screen_shares, decimalText(position.quantity))
         val changeLabel = if ((position.dailyBasis ?: quote?.changePeriod) == ChangePeriod.ROLLING_24H) {
             R.string.clarity_screen_holding_24h
@@ -485,7 +487,7 @@ internal fun TradeScreen(
                         owned?.let {
                             val amount = decimalText(it)
                             Text(if (instrument.kind == InstrumentKind.CRYPTO) {
-                                stringResource(R.string.clarity_screen_trade_owned, amount, instrument.symbol)
+                                stringResource(R.string.clarity_screen_trade_owned, amount, instrument.baseSymbol)
                             } else stringResource(R.string.feature_owned_quantity, amount))
                         }
                         ErrorLine(state.portfolio.error) { model.portfolio(true) }
@@ -494,7 +496,7 @@ internal fun TradeScreen(
                         scheduledAt = it?.toString()
                         requestId = UUID.randomUUID().toString()
                     }
-                    val units = if (instrument.kind == InstrumentKind.CRYPTO) instrument.symbol
+                    val units = if (instrument.kind == InstrumentKind.CRYPTO) instrument.baseSymbol
                     else stringResource(R.string.clarity_screen_trade_unit_shares)
                     TradeField(
                         quantity, stringResource(R.string.clarity_screen_trade_quantity, units),
