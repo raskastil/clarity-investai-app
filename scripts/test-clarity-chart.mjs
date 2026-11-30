@@ -19,14 +19,19 @@ function chartFixture() {
         fitContent: () => { calls.fits++; },
     };
     let seriesIndex = 0;
+    function normalizeTime(bar) {
+        if (typeof bar.time !== "string") return;
+        const [year, month, day] = bar.time.split("-").map(Number);
+        bar.time = { year, month, day };
+    }
     const chart = {
         addSeries() {
             const index = seriesIndex++;
             return {
                 applyOptions() {},
                 priceScale: () => ({ applyOptions() {} }),
-                setData: () => { calls.sets++; },
-                update: (bar) => calls.updates[index].push(bar),
+                setData: (bars) => { calls.sets++; bars.forEach(normalizeTime); },
+                update: (bar) => { normalizeTime(bar); calls.updates[index].push(bar); },
             };
         },
         applyOptions(next) { calls.style = next; },

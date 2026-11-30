@@ -189,14 +189,15 @@ function updateSeries(bars, initialViewport) {
             const last = points.at(-1).time;
             advance = bars.filter(({ time }) => time > last).length;
         }
-        candleSeries.setData(bars);
+        // Lightweight Charts converts string dates to business-day objects in place.
+        candleSeries.setData(bars.map((bar) => ({ ...bar })));
         lineSeries.setData(bars.map(linePoint));
         volumeSeries.setData(bars.map(volumePoint));
         averageSeries.setData(bars.map(averagePoint));
     } else {
         for (let index = start; index < bars.length; index++) {
             const bar = bars[index];
-            candleSeries.update(bar);
+            candleSeries.update({ ...bar });
             lineSeries.update(linePoint(bar));
             volumeSeries.update(volumePoint(bar));
             averageSeries.update(averagePoint(bar, index, bars));
