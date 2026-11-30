@@ -3,6 +3,7 @@ package ru.investnavigator.app.feature
 import java.io.IOException
 import java.lang.reflect.Proxy
 import java.time.OffsetDateTime
+import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -14,11 +15,11 @@ import ru.investnavigator.app.R
 
 class FeatureViewModelTest {
     private val scope = CoroutineScope(Dispatchers.Unconfined)
+    private val at = OffsetDateTime.parse("2026-10-30T15:40:00Z")
     private val demo = Profile(UUID.randomUUID(), ExperienceMode.BEGINNER, true, "RUB")
-    private val account = Profile(UUID.randomUUID(), ExperienceMode.PRO, false, "USD")
+    private val account = Profile(UUID.randomUUID(), ExperienceMode.PRO, false, "USD", onboardingCompletedAt = at)
     private val local = TestStorage()
     private val repo = TestRepository(demo, account)
-    private val at = OffsetDateTime.parse("2026-10-30T15:40:00Z")
 
     @Test
     fun uncertainTradeKeepsTheExactRequestAcrossRestart() = runBlocking {
@@ -63,12 +64,20 @@ class FeatureViewModelTest {
         val context = ChatContext(ChatContext.Kind.INSTRUMENT, "MOEX:TQBR:SBER")
         val conversation = UUID.randomUUID()
         val original = model()
-        original.send(conversation, " Что изменилось? ", context)
+        val key = UUID.randomUUID()
+        val session = LocalDate.parse("2026-10-30")
+        original.send(conversation, " Что изменилось? ", context, key, ChartRange.MONTH, session)
         val expected = checkNotNull(local.pendingMessage(demo.id))
+        assertEquals(key, expected.request.id)
+        assertEquals(ChartRange.MONTH, expected.request.chartRange)
+        assertEquals(session, expected.request.sessionDate)
         assertEquals("Что изменилось?", expected.request.text)
         assertEquals(context, expected.request.context)
+        original.changeMode(ExperienceMode.PRO)
+        assertEquals(ExperienceMode.PRO, original.state.value.profile?.mode)
         val restored = model()
         restored.send(conversation, "other text", null)
+        restored.send(conversation, "duplicate", context, key, ChartRange.MONTH, session)
         assertEquals(listOf(expected, expected), repo.sent)
         assertEquals(2, restored.state.value.messages[conversation]?.value?.size)
         assertNull(local.pendingMessage(demo.id))
@@ -76,6 +85,7 @@ class FeatureViewModelTest {
 
     @Test
     fun returningToDemoRestoresItsOwnInterestsAndRoute() = runBlocking {
+        local.demoCredentials = Credentials(demo.id, true, "demo")
         local.records[demo.id] = OwnerSettings(interests = setOf("MOEX"), route = "instrument/MOEX:TQBR:SBER")
         local.records[account.id] = OwnerSettings(interests = setOf("BINANCE"), route = "profile")
         val viewModel = model()
@@ -115,6 +125,39 @@ class FeatureViewModelTest {
         assertEquals(List(3) { expected }, repo.assessments)
     }
 
+    @Test
+    fun onboardingCarriesExperienceOverrideAndIndependentRiskToTheNewDemo() = runBlocking {
+        repo.active = null
+        val draft = SetupDraft(
+            SetupStage.ACCESS, InvestingExperience.OVER_ONE_YEAR, ExperienceMode.BEGINNER,
+            RiskProfile.Level.AGGRESSIVE, interests = setOf("MOEX", "NASDAQ"),
+        )
+        val first = model()
+        first.saveSetupDraft(draft)
+        val restarted = model()
+        assertEquals(draft, restarted.state.value.setup)
+        restarted.demo()
+        assertEquals(ExperienceMode.BEGINNER, restarted.state.value.profile?.mode)
+        assertEquals(InvestingExperience.OVER_ONE_YEAR, restarted.state.value.settings.experience)
+        assertEquals(setOf("MOEX", "NASDAQ"), restarted.state.value.settings.interests)
+        assertEquals(listOf(RiskAnswers("2", listOf(RiskAnswer("risk_preference", "aggressive")))), repo.assessments)
+        assertFalse(restarted.state.value.needsSetup)
+        assertTrue(local.read(demo.id).onboardingDone)
+    }
+
+    @Test
+    fun skippedRiskSendsNoAssessmentWhileExistingDemoKeepsItsMode() {
+        repo.active = null
+        repo.demoProfile = demo.copy(mode = ExperienceMode.PRO)
+        local.demoCredentials = Credentials(demo.id, true, "demo")
+        val viewModel = model()
+        viewModel.saveSetupDraft(SetupDraft(SetupStage.ACCESS, InvestingExperience.NONE))
+        viewModel.demo()
+        assertEquals(ExperienceMode.PRO, viewModel.state.value.profile?.mode)
+        assertTrue(repo.assessments.isEmpty())
+        assertFalse(viewModel.state.value.needsSetup)
+    }
+
     private fun model() = FeatureViewModel(repo, local, local, scope)
 
     private class TestRepository(private val demo: Profile, private val account: Profile) :
@@ -128,17 +171,41 @@ class FeatureViewModelTest {
         val assessments = mutableListOf<RiskAnswers>()
         var nextRisk = RiskProfile(RiskProfile.Level.CONSERVATIVE)
         var demoResets = 0
+        var demoProfile = demo
+        var active: Profile? = demo
 
-        override suspend fun restore() = demo()
-        override suspend fun demo() = Credentials(demo.id, true, "demo") to demo
-        override suspend fun login(email: String, password: String) =
-            Credentials(account.id, false, "account") to account
+        override suspend fun restore() = active?.let { Credentials(it.id, it.demo, "saved") to it }
+        override suspend fun demo(mode: ExperienceMode): Pair<Credentials, Profile> {
+            active = demoProfile
+            return Credentials(demo.id, true, "demo") to demoProfile
+        }
+        override suspend fun login(email: String, password: String): Pair<Credentials, Profile> {
+            active = account
+            return Credentials(account.id, false, "account") to account
+        }
 
         override suspend fun capabilities() = Capabilities(true, true, true)
-        override suspend fun onboard(mode: ExperienceMode) = Onboarding(mode, at)
+        override suspend fun onboard(
+            mode: ExperienceMode, experience: InvestingExperience?, completedAt: OffsetDateTime?,
+        ): Onboarding {
+            val completion = completedAt ?: at
+            val profile = checkNotNull(active).copy(mode = mode, onboardingCompletedAt = completion, experience = experience)
+            active = profile
+            if (profile.demo) demoProfile = profile
+            return Onboarding(mode, completion, experience)
+        }
+        override suspend fun updateProfile(preferences: ProfilePreferences): Profile {
+            val current = checkNotNull(active)
+            val updated = current.copy(mode = preferences.mode ?: current.mode, markets = preferences.markets ?: current.markets)
+            active = updated
+            if (updated.demo) demoProfile = updated
+            return updated
+        }
         override suspend fun assess(answers: RiskAnswers): RiskProfile {
             assessments += answers
-            return nextRisk
+            return if (answers.questionnaireVersion == "2") {
+                RiskProfile(RiskProfile.Level.valueOf(answers.answers.single().optionId.uppercase()))
+            } else nextRisk
         }
         override suspend fun resetDemo() { demoResets++ }
         override suspend fun overview(): Overview {
@@ -167,17 +234,32 @@ class FeatureViewModelTest {
 
     private class TestStorage : FeatureVault, FeatureSettings {
         val records = mutableMapOf<UUID, OwnerSettings>()
+        var draft = SetupDraft()
+        var demoCredentials: Credentials? = null
         private val messages = mutableMapOf<UUID, PendingMessage?>()
         private val trades = mutableMapOf<UUID, TransactionRequest?>()
         override suspend fun read(owner: UUID) = records[owner] ?: OwnerSettings()
         override suspend fun active(): Credentials? = null
-        override suspend fun demo(): Credentials? = null
+        override suspend fun demo(): Credentials? = demoCredentials
         override suspend fun activate(credentials: Credentials) = Unit
         override suspend fun signOut(credentials: Credentials) = Unit
         override suspend fun name(owner: UUID, value: String) { records[owner] = read(owner).copy(displayName = value) }
         override suspend fun interests(owner: UUID, value: Set<String>) { records[owner] = read(owner).copy(interests = value) }
         override suspend fun route(owner: UUID, value: String) { records[owner] = read(owner).copy(route = value) }
-        override suspend fun finishOnboarding(owner: UUID) { records[owner] = read(owner).copy(onboardingDone = true) }
+        override suspend fun finishOnboarding(owner: UUID) {
+            records[owner] = read(owner).copy(onboardingDone = true, setupInProgress = false)
+        }
+        override suspend fun setupDraft() = draft
+        override suspend fun saveSetupDraft(draft: SetupDraft) { this.draft = draft }
+        override suspend fun setupChoices(owner: UUID, draft: SetupDraft) {
+            records[owner] = read(owner).copy(
+                interests = draft.interests, selectedRisk = draft.risk, experience = draft.experience, setupInProgress = true,
+            )
+        }
+        override suspend fun selectedRisk(owner: UUID, value: RiskProfile.Level?) {
+            records[owner] = read(owner).copy(selectedRisk = value)
+        }
+        override suspend fun avatar(owner: UUID, value: ProfileAvatar) { records[owner] = read(owner).copy(avatar = value) }
         override suspend fun pendingMessage(owner: UUID) = messages[owner]
         override suspend fun saveMessage(owner: UUID, message: PendingMessage?) { messages[owner] = message }
         override suspend fun pendingTrade(owner: UUID) = trades[owner]

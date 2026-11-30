@@ -3,6 +3,8 @@ package ru.investnavigator.app.feature
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.IOException
+import java.time.LocalDate
+import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +33,8 @@ internal data class FeatureState(
     val profile: Profile? = null,
     val capabilities: Capabilities? = null,
     val settings: OwnerSettings = OwnerSettings(),
+    val setup: SetupDraft = SetupDraft(),
+    val setupCurrencyUnavailable: Boolean = false,
     val busy: Boolean = false,
     val error: Int? = null,
     val portfolio: ResultState<PortfolioData> = ResultState(),
@@ -43,7 +47,12 @@ internal data class FeatureState(
     val messages: Map<UUID, ResultState<List<ChatMessage>>> = emptyMap(),
     val pendingTrade: TransactionRequest? = null,
     val pendingMessage: PendingMessage? = null,
-)
+) {
+    val needsSetup: Boolean
+        get() = profile?.let {
+            settings.setupInProgress || (!it.demo && it.onboardingCompletedAt == null && !settings.onboardingDone)
+        } ?: (setup.stage != SetupStage.ACCESS)
+}
 
 internal fun Throwable.featureError(): Int = when (this) {
     is IOException -> R.string.feature_network_error
@@ -78,15 +87,21 @@ internal class FeatureViewModel(
     val state = mutable.asStateFlow()
     private val loads = mutableMapOf<String, Job>()
     private val conversationIds = mutableMapOf<ChatContext, UUID>()
+    private var startup: Job? = null
 
     init { start() }
 
     fun start() {
-        workScope.launch {
+        if (startup?.isActive == true || mutable.value.busy) return
+        startup = workScope.launch {
             mutable.update { it.copy(starting = true, error = null) }
             try {
+                mutable.update { it.copy(setup = settings.setupDraft()) }
                 val restored = repo.restore()
-                if (restored != null) open(restored.second)
+                if (restored != null) {
+                    open(restored.second)
+                    if (!mutable.value.needsSetup) clearSetupDraft()
+                }
                 mutable.update { it.copy(capabilities = repo.capabilities()) }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
@@ -103,7 +118,13 @@ internal class FeatureViewModel(
         val saved = settings.read(owner)
         mutable.value = FeatureState(
             starting = false, profile = profile, capabilities = mutable.value.capabilities,
-            settings = saved, busy = mutable.value.busy,
+            settings = saved.copy(
+                displayName = if (saved.hasLocalName) saved.displayName
+                else saved.displayName.ifBlank { listOfNotNull(profile.firstName, profile.lastName).joinToString(" ") },
+                interests = saved.interests.ifEmpty { profile.markets.orEmpty() },
+                experience = profile.experience ?: saved.experience,
+            ),
+            setup = mutable.value.setup, busy = mutable.value.busy,
             pendingTrade = vault.pendingTrade(owner), pendingMessage = vault.pendingMessage(owner),
         )
     }
@@ -131,18 +152,43 @@ internal class FeatureViewModel(
         }
     }
 
-    fun demo() = action { open(repo.demo().second) }
+    fun saveSetupDraft(draft: SetupDraft) = action {
+        settings.saveSetupDraft(draft)
+        mutable.update { it.copy(setup = draft) }
+    }
+
+    private suspend fun clearSetupDraft() {
+        val entry = SetupDraft(stage = SetupStage.ACCESS)
+        if (mutable.value.setup != entry) {
+            settings.saveSetupDraft(entry)
+            mutable.update { it.copy(setup = entry) }
+        }
+    }
+
+    fun demo() = action {
+        val existing = vault.demo()?.owner
+        val draft = mutable.value.setup
+        val profile = repo.demo(draft.mode).second
+        if (profile.id != existing) settings.setupChoices(profile.id, draft)
+        open(profile)
+        if (mutable.value.needsSetup) completeSetup(draft) else clearSetupDraft()
+    }
+
     fun login(email: String, password: String, rejected: (Int) -> Unit) = action {
-        try {
-            open(repo.login(email, password).second)
+        val profile = try {
+            repo.login(email, password).second
         } catch (error: FeatureFailure) {
             rejected(error.featureError())
             throw error
         }
+        open(profile)
+        val draft = mutable.value.setup
+        if (mutable.value.needsSetup && draft.stage == SetupStage.ACCESS) completeSetup(draft)
+        else if (!mutable.value.needsSetup) clearSetupDraft()
     }
 
-    fun register(email: String, password: String, done: () -> Unit) = action {
-        repo.register(email, password)
+    fun register(email: String, password: String, details: RegistrationDetails, done: () -> Unit) = action {
+        repo.register(email, password, details)
         done()
     }
 
@@ -155,9 +201,10 @@ internal class FeatureViewModel(
     }
 
     fun signOut() = action {
+        clearSetupDraft()
         repo.signOut()
         cancelLoads()
-        mutable.value = FeatureState(starting = false, capabilities = mutable.value.capabilities)
+        mutable.value = FeatureState(starting = false, capabilities = mutable.value.capabilities, setup = mutable.value.setup)
     }
 
     fun resetDemo() = action {
@@ -176,6 +223,7 @@ internal class FeatureViewModel(
             if (mutable.value.profile?.id != owner) return@launch
             try {
                 settings.route(owner, route)
+                mutable.update { if (it.profile?.id == owner) it.copy(settings = it.settings.copy(route = route)) else it }
             } catch (error: IOException) {
                 mutable.update { it.copy(error = error.featureError()) }
             }
@@ -185,14 +233,40 @@ internal class FeatureViewModel(
     fun saveName(name: String) = action {
         val owner = mutable.value.profile?.id ?: return@action
         settings.name(owner, name)
-        mutable.update { it.copy(settings = it.settings.copy(displayName = name)) }
+        mutable.update { it.copy(settings = it.settings.copy(displayName = name, hasLocalName = true)) }
     }
 
     fun saveMarkets(ids: Set<String>, done: () -> Unit = {}) = action {
         val owner = mutable.value.profile?.id ?: return@action
+        val profile = repo.updateProfile(ProfilePreferences(markets = ids.toSortedSet()))
         settings.interests(owner, ids)
-        mutable.update { it.copy(settings = it.settings.copy(interests = ids)) }
+        val matches = ids.forCatalog(mutable.value.catalog.value?.markets.orEmpty())
+        mutable.update { it.copy(profile = profile, settings = it.settings.copy(interests = matches)) }
         done()
+    }
+
+    fun saveSelectedRisk(level: RiskProfile.Level, done: () -> Unit) = action {
+        val owner = mutable.value.profile?.id ?: return@action
+        val result = repo.assess(level.toRiskAnswers())
+        settings.selectedRisk(owner, level)
+        loads.remove("risk")?.cancel()
+        mutable.update { it.copy(settings = it.settings.copy(selectedRisk = level), risk = ResultState(value = result)) }
+        done()
+    }
+
+    fun saveExperience(experience: InvestingExperience, done: () -> Unit) = action {
+        val profile = mutable.value.profile ?: return@action
+        val result = repo.onboard(profile.mode, experience, profile.onboardingCompletedAt)
+        mutable.update {
+            it.copy(profile = profile.copy(experience = result.experience), settings = it.settings.copy(experience = experience))
+        }
+        done()
+    }
+
+    fun saveAvatar(avatar: ProfileAvatar) = action {
+        val owner = mutable.value.profile?.id ?: return@action
+        settings.avatar(owner, avatar)
+        mutable.update { it.copy(settings = it.settings.copy(avatar = avatar)) }
     }
 
     fun preferences(preferences: ProfilePreferences, done: () -> Unit = {}) = action {
@@ -201,6 +275,12 @@ internal class FeatureViewModel(
         mutable.update { it.copy(profile = profile) }
         if (profile.baseCurrency != before.baseCurrency) portfolio(true)
         done()
+    }
+
+    fun changeMode(mode: ExperienceMode? = null) {
+        val current = mutable.value.profile?.mode ?: return
+        val selected = mode ?: if (current == ExperienceMode.PRO) ExperienceMode.BEGINNER else ExperienceMode.PRO
+        if (selected != current) preferences(ProfilePreferences(mode = selected))
     }
 
     fun finishOnboarding(done: () -> Unit) = action {
@@ -215,6 +295,44 @@ internal class FeatureViewModel(
         }
         done()
     }
+
+    fun finishSetup(draft: SetupDraft) = action {
+        settings.saveSetupDraft(draft)
+        mutable.update { it.copy(setup = draft) }
+        completeSetup(draft)
+    }
+
+    private suspend fun completeSetup(draft: SetupDraft) {
+        val profile = mutable.value.profile ?: return
+        settings.setupChoices(profile.id, draft)
+        mutable.update { it.copy(settings = it.settings.copy(setupInProgress = true)) }
+        val markets = if (draft.currency == "RUB") emptyList() else repo.markets()
+        val instruments = if (profile.demo && markets.any { it.capabilities?.fx == true }) repo.instruments() else emptyList()
+        val currency = draft.currency.takeIf { it in supportedSetupCurrencies(markets, instruments, profile.demo) }
+        val updated = repo.updateProfile(ProfilePreferences(
+            baseCurrency = currency?.takeUnless { it == profile.baseCurrency },
+            markets = draft.interests.toSortedSet(),
+        ))
+        val risk = draft.risk?.let { repo.assess(it.toRiskAnswers()) }
+        val completed = repo.onboard(draft.mode, draft.experience)
+        settings.finishOnboarding(profile.id)
+        clearSetupDraft()
+        mutable.update {
+            it.copy(
+                profile = updated.copy(
+                    mode = completed.mode, onboardingCompletedAt = completed.completedAt, experience = completed.experience,
+                ),
+                settings = it.settings.copy(
+                    onboardingDone = true, setupInProgress = false, experience = draft.experience,
+                    interests = draft.interests.forCatalog(markets), selectedRisk = draft.risk,
+                ),
+                setupCurrencyUnavailable = currency == null,
+                risk = ResultState(value = risk),
+            )
+        }
+    }
+
+    fun consumeSetupCurrencyNotice() { mutable.update { it.copy(setupCurrencyUnavailable = false) } }
 
     fun assess(answers: Map<String, String>, done: () -> Unit) = action {
         val response = repo.assess(RiskAnswers("1", riskQuestions.map { question ->
@@ -261,7 +379,10 @@ internal class FeatureViewModel(
     }
 
     fun catalog(force: Boolean = false) = load("catalog", force, FeatureState::catalog,
-        { s, result -> s.copy(catalog = result) }) {
+        { s, result -> s.copy(
+            catalog = result,
+            settings = s.settings.copy(interests = s.settings.interests.forCatalog(result.value?.markets.orEmpty())),
+        ) }) {
         coroutineScope {
             val instruments = async { repo.instruments() }
             Catalog(repo.markets(), instruments.await())
@@ -353,13 +474,27 @@ internal class FeatureViewModel(
         repo.messages(id)
     }
 
-    fun send(id: UUID, text: String, context: ChatContext?, done: () -> Unit = {}) = action {
+    fun send(
+        id: UUID,
+        text: String,
+        context: ChatContext?,
+        requestId: UUID? = null,
+        chartRange: ChartRange? = null,
+        sessionDate: LocalDate? = null,
+        done: () -> Unit = {},
+    ) = action {
         val profile = mutable.value.profile ?: return@action
+        if (requestId != null && mutable.value.messages[id]?.value.orEmpty().any { it.id == requestId }) {
+            done()
+            return@action
+        }
         val pending = mutable.value.pendingMessage
         if (pending != null && pending.conversationId != id) throw FeatureFailure(409)
+        if (pending == null && text.isBlank()) return@action
         val message = pending ?: PendingMessage(id, ChatRequest(
-            id = UUID.randomUUID(), text = text.trim(), context = context, mode = profile.mode,
+            id = requestId ?: UUID.randomUUID(), text = text.trim(), context = context, mode = profile.mode,
             instrumentId = context?.instrumentId,
+            chartRange = chartRange, sessionDate = sessionDate,
         ))
         vault.saveMessage(profile.id, message)
         mutable.update { it.copy(pendingMessage = message) }
@@ -384,3 +519,8 @@ internal class FeatureViewModel(
         done()
     }
 }
+
+private fun RiskProfile.Level.toRiskAnswers() = RiskAnswers(
+    questionnaireVersion = "2",
+    answers = listOf(RiskAnswer("risk_preference", name.lowercase(Locale.ROOT))),
+)

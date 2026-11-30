@@ -2,6 +2,7 @@ package ru.investnavigator.app.feature
 
 import com.google.gson.Gson
 import java.io.IOException
+import java.time.OffsetDateTime
 import java.util.UUID
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -16,6 +17,7 @@ import ru.investnavigator.api.apis.ProfilesApi
 import ru.investnavigator.api.infrastructure.ApiClient
 import ru.investnavigator.api.models.DemoSessionRequest
 import ru.investnavigator.api.models.EmailRequest
+import ru.investnavigator.api.models.InvestorExperience as ApiInvestorExperience
 import ru.investnavigator.api.models.LoginRequest
 import ru.investnavigator.api.models.RefreshRequest
 import ru.investnavigator.api.models.RegisterRequest
@@ -30,9 +32,9 @@ internal class FeatureFailure(val status: Int, val code: String? = null) : Runti
 internal interface FeatureRepository {
     suspend fun capabilities(): Capabilities
     suspend fun restore(): Pair<Credentials, Profile>?
-    suspend fun demo(): Pair<Credentials, Profile>
+    suspend fun demo(mode: ExperienceMode = ExperienceMode.BEGINNER): Pair<Credentials, Profile>
     suspend fun login(email: String, password: String): Pair<Credentials, Profile>
-    suspend fun register(email: String, password: String)
+    suspend fun register(email: String, password: String, details: RegistrationDetails)
     suspend fun verify(code: String)
     suspend fun resend(email: String)
     suspend fun forgot(email: String)
@@ -40,7 +42,11 @@ internal interface FeatureRepository {
     suspend fun signOut()
     suspend fun resetDemo()
     suspend fun updateProfile(preferences: ProfilePreferences): Profile
-    suspend fun onboard(mode: ExperienceMode): Onboarding
+    suspend fun onboard(
+        mode: ExperienceMode,
+        experience: InvestingExperience? = null,
+        completedAt: OffsetDateTime? = null,
+    ): Onboarding
     suspend fun risk(): RiskProfile
     suspend fun assess(answers: RiskAnswers): RiskProfile
     suspend fun markets(): List<Market>
@@ -129,7 +135,7 @@ internal class RetrofitFeatureRepository(
         }
     }
 
-    override suspend fun demo(): Pair<Credentials, Profile> = sessionLock.withLock {
+    override suspend fun demo(mode: ExperienceMode): Pair<Credentials, Profile> = sessionLock.withLock {
         val saved = vault.demo()
         if (saved != null) {
             val response = api(saved.access).createService(ProfilesApi::class.java).getMe()
@@ -143,7 +149,7 @@ internal class RetrofitFeatureRepository(
             response.errorBody()?.close()
         }
         val result = anonymous.createService(DemoApi::class.java)
-            .createDemoSession(DemoSessionRequest(ExperienceMode.BEGINNER.toApi())).value()
+            .createDemoSession(DemoSessionRequest(mode.toApi())).value()
         val credentials = Credentials(result.profile.id, true, result.accessToken)
         vault.activate(credentials)
         active = credentials
@@ -159,8 +165,11 @@ internal class RetrofitFeatureRepository(
         credentials to profile.toPresentation()
     }
 
-    override suspend fun register(email: String, password: String) =
-        anonymous.createService(AuthApi::class.java).register(RegisterRequest(email, password)).check()
+    override suspend fun register(email: String, password: String, details: RegistrationDetails) =
+        anonymous.createService(AuthApi::class.java).register(RegisterRequest(
+            email = email, password = password, firstName = details.firstName,
+            lastName = details.lastName, ageBand = details.ageBand,
+        )).check()
 
     override suspend fun verify(code: String) =
         anonymous.createService(AuthApi::class.java).verifyEmail(VerifyEmailRequest(code)).check(invalidCode = true)
@@ -195,8 +204,11 @@ internal class RetrofitFeatureRepository(
 
     override suspend fun updateProfile(preferences: ProfilePreferences) =
         authorized { it.createService(ProfilesApi::class.java).patchMe(preferences.toApi()) }.toPresentation()
-    override suspend fun onboard(mode: ExperienceMode) =
-        authorized { it.createService(ProfilesApi::class.java).putOnboarding(ApiOnboarding(mode.toApi())) }.toPresentation()
+    override suspend fun onboard(mode: ExperienceMode, experience: InvestingExperience?, completedAt: OffsetDateTime?) =
+        authorized { it.createService(ProfilesApi::class.java).putOnboarding(ApiOnboarding(
+            mode = mode.toApi(), completedAt = completedAt,
+            experience = experience?.let { ApiInvestorExperience.valueOf(it.name) },
+        )) }.toPresentation()
     override suspend fun risk() =
         authorized { it.createService(ProfilesApi::class.java).getRiskProfile() }.toPresentation()
     override suspend fun assess(answers: RiskAnswers) =

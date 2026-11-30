@@ -4,6 +4,7 @@ import ru.investnavigator.app.chart.Candle
 import ru.investnavigator.api.models.CandleInterval as ApiCandleInterval
 import ru.investnavigator.api.models.CandleSeries as ApiCandleSeries
 import ru.investnavigator.api.models.Capabilities as ApiCapabilities
+import ru.investnavigator.api.models.ChartRange as ApiChartRange
 import ru.investnavigator.api.models.ChatContext as ApiChatContext
 import ru.investnavigator.api.models.ChatMessage as ApiChatMessage
 import ru.investnavigator.api.models.ChatRequest as ApiChatRequest
@@ -38,18 +39,25 @@ internal fun ApiProfile.toPresentation() = Profile(
     baseCurrency = baseCurrency,
     theme = preferences?.theme?.let { ThemePreference.valueOf(it.name) },
     onboardingCompletedAt = onboarding?.completedAt,
+    firstName = preferences?.firstName,
+    lastName = preferences?.lastName,
+    markets = preferences?.markets,
+    experience = onboarding?.experience?.let { InvestingExperience.valueOf(it.name) },
 )
 
 internal fun ProfilePreferences.toApi() = ApiProfilePreferences(
     theme = theme?.let { ApiThemePreference.valueOf(it.name) },
     mode = mode?.toApi(),
     baseCurrency = baseCurrency,
+    markets = markets,
 )
 
 internal fun ExperienceMode.toApi() = ApiExperienceMode.valueOf(name)
 private fun ApiExperienceMode.toPresentation() = ExperienceMode.valueOf(name)
 
-internal fun ApiOnboarding.toPresentation() = Onboarding(mode.toPresentation(), completedAt)
+internal fun ApiOnboarding.toPresentation() = Onboarding(
+    mode.toPresentation(), completedAt, experience?.let { InvestingExperience.valueOf(it.name) },
+)
 
 internal fun ApiRiskProfile.toPresentation() = RiskProfile(RiskProfile.Level.valueOf(level.name), assessedAt)
 
@@ -62,7 +70,11 @@ private fun Money.toApi() = ApiMoney(amount, currency)
 
 private fun ApiDataSource.toPresentation() = DataSource(
     kind = SourceKind.valueOf(kind.name),
-    name = name,
+    name = when {
+        kind.name == "SYNTHETIC" && name == "Учебные данные ИнвестНавигатора" -> "Учебные данные Clarity"
+        kind.name == "SYNTHETIC" && name == "Учебные курсы ИнвестНавигатора" -> "Учебные курсы Clarity"
+        else -> name
+    },
     timestamp = timestamp,
     freshness = freshness?.let { FreshnessStatus.valueOf(it.name) },
 )
@@ -129,6 +141,10 @@ internal fun ApiOverview.toPresentation() = Overview(
     source = source.toPresentation(),
     coverage = coverage?.let { PortfolioCoverage(it.pricedPositions, it.totalPositions) },
     insights = insights?.map { PortfolioInsight(it.code, it.text) },
+    previousOpenValue = previousOpenValue?.toPresentation(),
+    dailyGain = dailyGain?.toPresentation(),
+    dailyPercent = dailyPercent,
+    dailyBasis = dailyBasis?.let { Overview.DailyBasis.valueOf(it.name) },
 )
 
 internal fun ApiPosition.toPresentation() = Position(
@@ -138,6 +154,9 @@ internal fun ApiPosition.toPresentation() = Position(
     fxSource = fxEvidence?.source?.toPresentation(),
     valuationStatus = valuationStatus?.let { Position.ValuationStatus.valueOf(it.name) },
     costBasisAvailable = costBasisAvailable,
+    dailyGain = dailyGain?.toPresentation(),
+    dailyPercent = dailyPercent,
+    dailyBasis = dailyBasis?.let { ChangePeriod.valueOf(it.name) },
 )
 
 internal fun ApiTransaction.toPresentation() = Transaction(
@@ -184,6 +203,8 @@ internal fun ChatRequest.toApi() = ApiChatRequest(
     instrumentId = instrumentId,
     context = context?.toApi(),
     mode = mode?.toApi(),
+    chartRange = chartRange?.let { ApiChartRange.valueOf(it.name) },
+    sessionDate = sessionDate,
 )
 
 internal fun ApiChatRequest.toPresentation() = ChatRequest(
@@ -192,6 +213,8 @@ internal fun ApiChatRequest.toPresentation() = ChatRequest(
     instrumentId = instrumentId,
     context = context?.toPresentation(),
     mode = mode?.toPresentation(),
+    chartRange = chartRange?.let { ChartRange.valueOf(it.name) },
+    sessionDate = sessionDate,
 )
 
 internal fun ApiChatTurn.toPresentation() = ChatTurn(user.toPresentation(), assistant.toPresentation())
@@ -211,6 +234,7 @@ internal fun ApiChatMessage.toPresentation() = ChatMessage(
             instrumentId = it.instrumentId,
             from = it.from,
             through = it.through,
+            values = it.propertyValues,
         )
     },
     cards = cards?.map { ChatCard(ChatCard.Kind.valueOf(it.kind.name), it.title, it.body, it.evidenceRefs.orEmpty()) },

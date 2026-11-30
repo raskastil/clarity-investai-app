@@ -27,9 +27,14 @@ private val Context.featurePreferences by preferencesDataStore("invest_feature_s
 
 internal data class OwnerSettings(
     val displayName: String = "",
+    val hasLocalName: Boolean = false,
     val interests: Set<String> = emptySet(),
     val route: String = "portfolio",
     val onboardingDone: Boolean = false,
+    val selectedRisk: RiskProfile.Level? = null,
+    val avatar: ProfileAvatar = ProfileAvatar.INITIAL,
+    val experience: InvestingExperience? = null,
+    val setupInProgress: Boolean = false,
 )
 
 internal interface FeatureSettings {
@@ -38,18 +43,30 @@ internal interface FeatureSettings {
     suspend fun interests(owner: UUID, value: Set<String>)
     suspend fun route(owner: UUID, value: String)
     suspend fun finishOnboarding(owner: UUID)
+    suspend fun setupDraft(): SetupDraft
+    suspend fun saveSetupDraft(draft: SetupDraft)
+    suspend fun setupChoices(owner: UUID, draft: SetupDraft)
+    suspend fun selectedRisk(owner: UUID, value: RiskProfile.Level?)
+    suspend fun avatar(owner: UUID, value: ProfileAvatar)
 }
 
 internal class DataStoreFeatureSettings(context: Context) : FeatureSettings {
     private val data = context.applicationContext.featurePreferences
 
+    private inline fun <reified T : Enum<T>> String?.storedEnum(): T? = enumValues<T>().firstOrNull { it.name == this }
+
     override suspend fun read(owner: UUID): OwnerSettings {
         val stored = data.data.first()
         return OwnerSettings(
             displayName = stored[stringPreferencesKey("$owner.name")].orEmpty(),
+            hasLocalName = stored.contains(stringPreferencesKey("$owner.name")),
             interests = stored[stringSetPreferencesKey("$owner.interests")].orEmpty(),
             route = stored[stringPreferencesKey("$owner.route")] ?: "portfolio",
             onboardingDone = stored[stringPreferencesKey("$owner.onboarding")] == "done",
+            selectedRisk = stored[stringPreferencesKey("$owner.selectedRisk")].storedEnum<RiskProfile.Level>(),
+            avatar = stored[stringPreferencesKey("$owner.avatar")].storedEnum<ProfileAvatar>() ?: ProfileAvatar.INITIAL,
+            experience = stored[stringPreferencesKey("$owner.experience")].storedEnum<InvestingExperience>(),
+            setupInProgress = stored[stringPreferencesKey("$owner.onboarding")] == "pending",
         )
     }
 
@@ -67,6 +84,46 @@ internal class DataStoreFeatureSettings(context: Context) : FeatureSettings {
 
     override suspend fun finishOnboarding(owner: UUID) {
         data.edit { it[stringPreferencesKey("$owner.onboarding")] = "done" }
+    }
+
+    override suspend fun setupDraft(): SetupDraft {
+        val stored = data.data.first()
+        return SetupDraft(
+            stage = stored[stringPreferencesKey("setup.stage")].storedEnum<SetupStage>() ?: SetupStage.EXPERIENCE,
+            experience = stored[stringPreferencesKey("setup.experience")].storedEnum<InvestingExperience>(),
+            modeOverride = stored[stringPreferencesKey("setup.mode")].storedEnum<ExperienceMode>(),
+            risk = stored[stringPreferencesKey("setup.risk")].storedEnum<RiskProfile.Level>(),
+            currency = stored[stringPreferencesKey("setup.currency")]?.takeIf { it in setupCurrencies } ?: "RUB",
+            interests = stored[stringSetPreferencesKey("setup.interests")].orEmpty(),
+        )
+    }
+
+    override suspend fun saveSetupDraft(draft: SetupDraft) {
+        data.edit {
+            it[stringPreferencesKey("setup.stage")] = draft.stage.name
+            it[stringPreferencesKey("setup.experience")] = draft.experience?.name.orEmpty()
+            it[stringPreferencesKey("setup.mode")] = draft.modeOverride?.name.orEmpty()
+            it[stringPreferencesKey("setup.risk")] = draft.risk?.name.orEmpty()
+            it[stringPreferencesKey("setup.currency")] = draft.currency
+            it[stringSetPreferencesKey("setup.interests")] = draft.interests
+        }
+    }
+
+    override suspend fun setupChoices(owner: UUID, draft: SetupDraft) {
+        data.edit {
+            it[stringPreferencesKey("$owner.onboarding")] = "pending"
+            it[stringPreferencesKey("$owner.experience")] = draft.experience?.name.orEmpty()
+            it[stringPreferencesKey("$owner.selectedRisk")] = draft.risk?.name.orEmpty()
+            it[stringSetPreferencesKey("$owner.interests")] = draft.interests
+        }
+    }
+
+    override suspend fun selectedRisk(owner: UUID, value: RiskProfile.Level?) {
+        data.edit { it[stringPreferencesKey("$owner.selectedRisk")] = value?.name.orEmpty() }
+    }
+
+    override suspend fun avatar(owner: UUID, value: ProfileAvatar) {
+        data.edit { it[stringPreferencesKey("$owner.avatar")] = value.name }
     }
 }
 
