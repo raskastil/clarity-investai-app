@@ -138,6 +138,14 @@ def main():
     assert Decimal(quote["price"]["amount"]) == 260 and quote["price"]["currency"] == "RUB"
     assert quote["previousClose"] == {"amount": "254.65", "currency": "RUB"}
     assert quote["changePercent"] == "2.10" and quote["source"] == source
+    if clarity:
+        previous_closes = {
+            "MOEX:TQBR:VTBR": "120", "DEMO:FICTIONAL:BLB": "16.10",
+            "DEMOCRYPTO:BTC:USD": "59000", "DEMOCRYPTO:ETH:USD": "3021",
+        }
+        for instrument_id, previous in previous_closes.items():
+            observed = request(f"/v1/instruments/{instrument_id}/quote", token=beginner)
+            assert Decimal(observed["previousClose"]["amount"]) == Decimal(previous), observed
     series = request(path + "/candles?interval=1D", token=beginner)
     assert series["source"] == source and len(series["candles"]) == 262
     timestamps = [candle["timestamp"] for candle in series["candles"]]
@@ -183,6 +191,9 @@ def main():
     assert "260,00 ₽" in answer["text"] and "+2,10 %" in answer["text"]
     assert request(conversation, method="POST", token=beginner, payload=ask, status=201) == turn
     assert request(conversation, method="POST", token=beginner, payload={**ask, "text": "Новый вопрос?"}, status=409)
+    if clarity:
+        assert request(conversation, method="POST", token=beginner,
+                       payload={**ask, "chartRange": "QUARTER"}, status=409)
     assert request(conversation, token=pro) == []
     pro_ask = {**ask, "mode": "PRO"} if clarity else ask
     pro_turn = request(conversation, method="POST", token=pro, payload=pro_ask, status=201)
@@ -201,9 +212,12 @@ def main():
              "unitPrice": {"amount": "260", "currency": "RUB"}, "fee": {"amount": "0", "currency": "RUB"}}
     sale = request(ledger, method="POST", token=beginner, payload=trade, status=201)
     assert Decimal(sale["realizedGain"]["amount"]) == 400
+    gross_proceeds = Decimal(sale["quantity"]) * Decimal(sale["unitPrice"]["amount"])
+    assert gross_proceeds - Decimal(sale["fee"]["amount"]) == 5200
     assert request(ledger, method="POST", token=beginner, payload=trade, status=201) == sale
     assert request(ledger, method="POST", token=beginner, payload={**trade, "quantity": "30"}, status=409)
     assert request(ledger, method="POST", token=beginner, payload={**trade, "id": str(uuid4()), "quantity": "110"}, status=409)
+    assert len(request(ledger, token=beginner)) == count + 1
     after_sale = request("/v1/portfolio/overview", token=beginner)
     assert Decimal(after_sale["openValue"]["amount"]) == 243300
     if clarity:
