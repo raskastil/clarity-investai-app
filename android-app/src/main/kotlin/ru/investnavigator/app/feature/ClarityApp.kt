@@ -79,7 +79,7 @@ fun ClarityApp(baseUrl: String = BuildConfig.DEMO_API_URL) {
             val profile = state.profile
             when {
                 state.starting -> Box(Modifier.safeDrawingPadding().padding(24.dp)) { LoadingMark() }
-                state.needsSetup -> OnboardingScreen(state, model)
+                state.needsSetup -> OnboardingScreen(state, model, dark)
                 profile == null -> AuthScreen(state, model)
                 else -> key(profile.id) { FeatureNavigation(state, model, dark) }
             }

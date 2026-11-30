@@ -7,6 +7,7 @@
     <string name="feature_lite_full">Lite · Начинающий</string>
     <string name="feature_pro_full">Pro · Продвинутый</string>
     <string name="feature_preview_portfolio">Пример учебного портфеля</string>
+    <string name="feature_onboarding_experience">Ваш опыт в инвестициях</string>
     <string name="feature_choose_risk">Какой уровень риска вам комфортен?</string>
     <string name="feature_setup_fx">RUB по умолчанию. Для USD нужен источник курсов. EUR пока недоступна.</string>
     <string name="feature_setup_currency_unavailable">Для выбранной валюты курсы недоступны. Базовая валюта портфеля сохранена.</string>

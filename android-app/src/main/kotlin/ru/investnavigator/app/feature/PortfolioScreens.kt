@@ -78,7 +78,7 @@ internal fun PortfolioScreen(
             }
         }
         ResultBlock(state.portfolio, { model.portfolio(true) }) { (overview, _) ->
-            PortfolioSummary(overview)
+            PortfolioSummary(overview, pro = profile.mode == ExperienceMode.PRO)
             if (overview.allocation.isNotEmpty()) {
                 HorizontalDivider()
                 SectionTitle(R.string.feature_allocation)
@@ -147,7 +147,7 @@ internal fun PortfolioScreen(
 }
 
 @Composable
-private fun PortfolioSummary(overview: Overview) {
+private fun PortfolioSummary(overview: Overview, pro: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.feature_open_value), style = MaterialTheme.typography.labelLarge)
         Text(
@@ -162,7 +162,9 @@ private fun PortfolioSummary(overview: Overview) {
             ),
             color = moveColor(overview.unrealizedGain.amount),
         )
-        Text(stringResource(R.string.clarity_screen_since_purchase), style = MaterialTheme.typography.bodySmall)
+        if (pro) {
+            Text(stringResource(R.string.clarity_screen_since_purchase), style = MaterialTheme.typography.bodySmall)
+        }
         val dailyGain = overview.dailyGain
         val dailyPercent = overview.dailyPercent
         if (dailyGain != null && dailyPercent != null) {
@@ -174,20 +176,29 @@ private fun PortfolioSummary(overview: Overview) {
                     signed(dailyGain.amount, moneyText(dailyGain)), signed(dailyPercent, decimalText(dailyPercent, 2))),
                 Modifier.testTag("portfolio_daily"), color = moveColor(dailyGain.amount),
             )
-            overview.previousOpenValue?.let {
-                Text(stringResource(R.string.clarity_screen_daily_baseline, moneyText(it)),
-                    style = MaterialTheme.typography.bodySmall)
+            if (pro) {
+                overview.previousOpenValue?.let {
+                    Text(stringResource(R.string.clarity_screen_daily_baseline, moneyText(it)),
+                        style = MaterialTheme.typography.bodySmall)
+                }
             }
         } else {
             Text(stringResource(R.string.clarity_screen_daily_unavailable), style = MaterialTheme.typography.bodySmall)
         }
-        Text(
-            stringResource(R.string.feature_realized, signed(overview.realizedGain.amount, moneyText(overview.realizedGain))),
-            style = MaterialTheme.typography.bodySmall,
-        )
-        overview.coverage?.let { coverage ->
-            Text(stringResource(R.string.feature_coverage, coverage.pricedPositions, coverage.totalPositions),
+        if (pro) {
+            Text(stringResource(R.string.feature_cost_basis, moneyText(overview.costBasis)),
                 style = MaterialTheme.typography.bodySmall)
+            Text(
+                stringResource(R.string.feature_realized,
+                    signed(overview.realizedGain.amount, moneyText(overview.realizedGain))),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        overview.coverage?.let { coverage ->
+            if (pro || coverage.pricedPositions < coverage.totalPositions) {
+                Text(stringResource(R.string.feature_coverage, coverage.pricedPositions, coverage.totalPositions),
+                    style = MaterialTheme.typography.bodySmall)
+            }
         }
         SourceLine(overview.source)
     }

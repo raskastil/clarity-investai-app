@@ -87,7 +87,7 @@ def exercise(screen, record_sale):
     screen.find("Сбербанк")
     screen.find("quote_price")
     screen.tap("range_month", scroll=True)
-    screen.find("price_chart", scroll=True)
+    screen.find("chart", scroll=True)
     screen.find("chart_point_close", scroll=True)
 
     screen.tap("ask_instrument", scroll=True)
@@ -122,8 +122,7 @@ def exercise(screen, record_sale):
     screen.tap("open_holdings", scroll=True)
     screen.find("100 шт.", scroll=True)
     screen.run("shell", "am", "force-stop", APP_ID)
-    screen.run("shell", "am", "start", "-a", "android.intent.action.MAIN", "-c",
-               "android.intent.category.LAUNCHER", "-p", APP_ID)
+    screen.run("shell", "am", "start", "-n", f"{APP_ID}/.demo.MainActivity")
     screen.find("Мои активы")
     screen.find("100 шт.", scroll=True)
 
