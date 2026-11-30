@@ -13,6 +13,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.google.gson.Gson
 import java.time.LocalDate
@@ -35,20 +37,31 @@ internal data class Candle(
     val sessionDate: LocalDate?,
 )
 
+internal data class ChartViewport(val anchor: String, val from: Double, val to: Double)
+
 @Composable
 internal fun CandleChart(
     candles: List<Candle>,
     intraday: Boolean,
     modifier: Modifier = Modifier,
     dark: Boolean = isSystemInDarkTheme(),
+    background: Color,
     accent: Color,
     useCandles: Boolean,
     showVolume: Boolean,
     showAverage: Boolean,
     selected: Int,
+    viewport: ChartViewport?,
     description: String,
+    onViewport: (ChartViewport) -> Unit,
     onSelect: (Int) -> Unit,
 ) {
+    val axisFontSize = with(LocalDensity.current) { 11.sp.toPx() / density }
+    val priceDecimals = remember(candles) {
+        candles.maxOfOrNull { candle ->
+            listOf(candle.open, candle.high, candle.low, candle.close).maxOf { it.toBigDecimal().stripTrailingZeros().scale() }
+        }?.coerceIn(2, 8) ?: 2
+    }
     val payload = remember(candles, intraday) {
         chartJson.toJson(candles.map { candle ->
             val day = candle.sessionDate ?: candle.timestamp.withOffsetSameInstant(ZoneOffset.UTC).toLocalDate()
@@ -62,12 +75,12 @@ internal fun CandleChart(
             )
         })
     }
-    val accentHex = String.format(Locale.ROOT, "#%06x", accent.toArgb() and 0xffffff)
-    val options = remember(dark, accentHex, intraday, useCandles, showVolume, showAverage) {
-        chartJson.toJson(ChartOptions(dark, accentHex, intraday, useCandles, showVolume, showAverage))
+    val options = remember(dark, background, accent, intraday, useCandles, showVolume, showAverage, axisFontSize, priceDecimals) {
+        chartJson.toJson(ChartOptions(dark, background.hex(), accent.hex(), intraday, useCandles, showVolume, showAverage,
+            axisFontSize, priceDecimals))
     }
     AndroidView(
-        factory = ::LocalCandleView,
+        factory = { LocalCandleView(it, viewport) },
         modifier = modifier,
         onReset = null,
         onRelease = {
@@ -77,10 +90,13 @@ internal fun CandleChart(
         update = {
             it.contentDescription = description
             it.onSelect = onSelect
+            it.onViewport = onViewport
             it.render(payload, options, selected)
         },
     )
 }
+
+private fun Color.hex() = String.format(Locale.ROOT, "#%06x", toArgb() and 0xffffff)
 
 private data class ChartPoint(
     val time: Any,
@@ -93,24 +109,30 @@ private data class ChartPoint(
 
 private data class ChartOptions(
     val dark: Boolean,
+    val background: String,
     val accent: String,
     val intraday: Boolean,
     val candles: Boolean,
     val volume: Boolean,
     val average: Boolean,
+    val axisFontSize: Float,
+    val priceDecimals: Int,
 )
 
-private class LocalCandleView(context: Context) : WebView(context) {
+private class LocalCandleView(context: Context, viewport: ChartViewport?) : WebView(context) {
+    private var initialViewport = chartJson.toJson(viewport)
     private var pageReady = false
     private var payload: String? = null
     private var options: String? = null
     private var revision = 0
     private var selected = -1
     var onSelect: (Int) -> Unit = {}
+    var onViewport: (ChartViewport) -> Unit = {}
 
     init {
         settings.javaScriptEnabled = true
         settings.useWideViewPort = true
+        settings.textZoom = 100 // Canvas and attribution use the Compose-scaled font size.
         settings.allowFileAccess = false
         settings.allowContentAccess = false
         settings.blockNetworkLoads = true
@@ -153,13 +175,20 @@ private class LocalCandleView(context: Context) : WebView(context) {
     private fun renderData() {
         val data = payload ?: return
         val style = options ?: return
-        evaluateJavascript("window.renderChart($data, $style, $revision, $selected)", null)
+        evaluateJavascript("window.renderChart($data, $style, $revision, $selected, $initialViewport)", null)
+        initialViewport = "null"
     }
 
     private inner class SelectionBridge {
         @JavascriptInterface
         fun select(dataRevision: Int, index: Int) {
             post { if (dataRevision == revision) onSelect(index) }
+        }
+
+        @JavascriptInterface
+        fun viewport(dataRevision: Int, anchor: String, from: Double, to: Double) {
+            if (!from.isFinite() || !to.isFinite() || from >= to) return
+            post { if (dataRevision == revision) onViewport(ChartViewport(anchor, from, to)) }
         }
     }
 }

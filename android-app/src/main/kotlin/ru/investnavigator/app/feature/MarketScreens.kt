@@ -1,7 +1,14 @@
 package ru.investnavigator.app.feature
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -11,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -21,11 +29,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.time.ZoneId
+import java.util.UUID
+import kotlinx.coroutines.delay
 import ru.investnavigator.app.R
 import ru.investnavigator.app.chart.Candle
 import ru.investnavigator.app.chart.CandleChart
+import ru.investnavigator.app.chart.ChartViewport
 
 internal fun kindLabel(kind: InstrumentKind): Int = when (kind) {
     InstrumentKind.STOCK -> R.string.feature_stock
@@ -115,7 +130,7 @@ internal fun MarketCapability(market: Market) {
 }
 
 @Composable
-internal fun SourceLine(source: DataSource) {
+internal fun SourceLine(source: DataSource, modifier: Modifier = Modifier, showSeconds: Boolean = false) {
     val label = when (source.freshness) {
         FreshnessStatus.SNAPSHOT -> R.string.feature_freshness_snapshot
         FreshnessStatus.FRESH -> R.string.feature_freshness_fresh
@@ -127,8 +142,8 @@ internal fun SourceLine(source: DataSource) {
     val name = if (source.kind == SourceKind.SYNTHETIC && source.name == "Учебные данные ИнвестНавигатора") {
         stringResource(R.string.clarity_screen_demo_data_source)
     } else source.name
-    Text(stringResource(R.string.feature_source_line, name, stringResource(label), marketDateText(source.timestamp)),
-        style = MaterialTheme.typography.bodySmall)
+    Text(stringResource(R.string.feature_source_line, name, stringResource(label), marketDateText(source.timestamp, showSeconds)),
+        modifier = modifier, style = MaterialTheme.typography.bodySmall)
 }
 
 internal const val claritySberId = "MOEX:TQBR:SBER"
@@ -164,18 +179,17 @@ internal fun InstrumentScreen(
     id: String, state: FeatureState, model: FeatureViewModel, dark: Boolean, back: () -> Unit,
     trade: (TradeSide) -> Unit, ask: () -> Unit, switchMode: (() -> Unit)? = null,
     askChart: ((ChartRange, LocalDate?) -> Unit)? = null,
+    onOpenFullChart: (() -> Unit)? = null,
+    onOpenDepth: (() -> Unit)? = null,
 ) {
-    var range by rememberSaveable(id) { mutableStateOf(ChartRange.MONTH) }
+    val display = model.chartDisplay(id)
     val pro = state.profile?.mode == ExperienceMode.PRO
-    var showCandles by rememberSaveable(id) { mutableStateOf(true) }
-    val chart = ChartKey(id, range)
-    var selectedSession by remember(chart) { mutableStateOf<LocalDate?>(null) }
-    LaunchedEffect(id) { model.instrument(id) }
-    LaunchedEffect(chart) { model.chart(chart) }
-
+    val chart = ChartKey(id, display.range)
+    val result = state.charts[chart] ?: ResultState()
+    val retryChart = WatchChart(model, chart, state.profile?.id)
     FeatureColumn(R.string.feature_instrument, "instrument_screen", back) {
         ActionStatus(state)
-        ResultBlock(state.instruments[id] ?: ResultState(), { model.instrument(id, true) }) { (instrument, quote) ->
+        ResultBlock(state.instruments[id] ?: ResultState(), retryChart) { (instrument, quote) ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     instrument.symbol, Modifier.weight(1f).testTag("instrument_title").semantics { heading() },
@@ -213,35 +227,28 @@ internal fun InstrumentScreen(
                 }
             }
             HorizontalDivider()
-            ResultBlock(quote, { model.instrument(id, true) }) { QuoteHeader(it, instrument.kind) }
+            ResultBlock(quote, retryChart) { QuoteHeader(it, instrument.kind) }
 
+            HorizontalDivider()
             SectionTitle(R.string.feature_chart)
-            val ranges = listOf(
-                ChartRange.DAY to R.string.clarity_screen_range_day,
-                ChartRange.MONTH to R.string.clarity_screen_range_month,
-                ChartRange.QUARTER to R.string.clarity_screen_range_quarter,
-                ChartRange.YEAR to R.string.clarity_screen_range_year,
-            )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ranges.forEach { (option, label) ->
-                    val description = stringResource(option.label)
-                    FilterChip(
-                        selected = range == option, onClick = { range = option },
-                        label = { Text(stringResource(label)) },
-                        modifier = Modifier.testTag("range_${option.name.lowercase()}").semantics { contentDescription = description },
-                    )
+                if (onOpenFullChart != null) {
+                    ChartControl(R.string.feature_full_chart, "open_full_chart", onOpenFullChart)
+                }
+                if (onOpenDepth != null) {
+                    ChartControl(R.string.feature_market_depth, "open_market_depth", onOpenDepth)
                 }
             }
-            if (pro) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = !showCandles, onClick = { showCandles = false }, modifier = Modifier.testTag("chart_line"),
-                    label = { Text(stringResource(R.string.feature_chart_line)) })
-                FilterChip(selected = showCandles, onClick = { showCandles = true }, modifier = Modifier.testTag("chart_candles"),
-                    label = { Text(stringResource(R.string.feature_chart_candles)) })
-            } else {
-                Text(stringResource(R.string.feature_chart_beginner), style = MaterialTheme.typography.bodySmall)
-            }
-            ResultBlock(state.charts[chart] ?: ResultState(), { model.chart(chart, true) }) {
-                ChartContent(it, range, pro, pro && showCandles, dark) { selectedSession = it }
+            ChartRangePicker(display)
+            ChartModePicker(pro, display)
+            ChartStatus(result, retryChart)
+            result.value?.let { series ->
+                ChartSource(series, display.range)
+                if (series.candles.isNotEmpty()) {
+                    ChartOverlays(series, pro, display)
+                    PriceChart(series, pro, dark, display, Modifier.fillMaxWidth().height(248.dp))
+                    ChartDetails(series, pro, display)
+                }
             }
 
             HorizontalDivider()
@@ -259,18 +266,16 @@ internal fun InstrumentScreen(
                 Text(stringResource(R.string.clarity_screen_news_unavailable), style = MaterialTheme.typography.bodyMedium)
             }
             FeatureButton(R.string.clarity_screen_ask_ai, "ask_instrument", !state.busy) {
-                if (askChart == null) ask() else askChart(range, selectedSession)
+                if (askChart == null) ask()
+                else askChart(display.range, result.value?.let { display.completedSession(it.candles) })
             }
-
-            val enabled = state.capabilities?.portfolioWrites != false && !state.busy
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { trade(TradeSide.BUY) }, enabled = enabled, modifier = Modifier.weight(1f).testTag("trade_buy")) {
-                    Text(stringResource(R.string.feature_buy))
-                }
-                OutlinedButton(onClick = { trade(TradeSide.SELL) }, enabled = enabled, modifier = Modifier.weight(1f).testTag("trade_sell")) {
-                    Text(stringResource(R.string.feature_sell))
-                }
-            }
+            HorizontalDivider()
+            val tradingEnabled = state.capabilities?.portfolioWrites != false && !state.busy
+            ClarityActions(
+                primary = R.string.feature_buy, primaryTag = "trade_buy", onPrimary = { trade(TradeSide.BUY) },
+                secondary = R.string.feature_sell, secondaryTag = "trade_sell", onSecondary = { trade(TradeSide.SELL) },
+                enabled = tradingEnabled,
+            )
             Text(stringResource(if (state.capabilities?.portfolioWrites == false) R.string.feature_trades_unavailable
                 else R.string.clarity_screen_trade_simulator), style = MaterialTheme.typography.bodySmall)
         }
@@ -308,63 +313,222 @@ private fun QuoteHeader(quote: Quote, kind: InstrumentKind) {
     SourceLine(quote.source)
 }
 
+internal class ChartDisplayState {
+    var range by mutableStateOf(ChartRange.MONTH)
+    var showCandles by mutableStateOf(true)
+    var volume by mutableStateOf(true)
+    var average by mutableStateOf(false)
+    val viewports = mutableMapOf<Pair<ChartRange, CandleInterval>, ChartViewport>()
+    private val selections = mutableStateMapOf<ChartRange, OffsetDateTime>()
+
+    fun selectedIndex(candles: List<Candle>): Int {
+        val timestamp = selections[range]
+        val index = if (timestamp != null) candles.indexOfFirst { it.timestamp == timestamp } else -1
+        return if (index == -1) candles.lastIndex else index
+    }
+
+    fun select(candles: List<Candle>, index: Int) {
+        if (index == candles.lastIndex) selections.remove(range)
+        else candles.getOrNull(index)?.let { selections[range] = it.timestamp }
+    }
+
+    fun completedSession(candles: List<Candle>): LocalDate? {
+        val index = selectedIndex(candles)
+        if (index < 0) return null
+        val completed = candles.subList(0, index + 1).lastOrNull { it.complete == true } ?: return null
+        return completed.sessionDate ?: completed.timestamp.atZoneSameInstant(moscowZone).toLocalDate()
+    }
+
+    private companion object {
+        val moscowZone: ZoneId = ZoneId.of("Europe/Moscow")
+    }
+}
+
+private const val chartRefreshMillis = 15_000L
+
+@Composable
+private fun WatchChart(model: FeatureViewModel, chart: ChartKey, owner: UUID?): () -> Unit {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var retry by remember(chart) { mutableIntStateOf(0) }
+    LaunchedEffect(lifecycle, model, chart, owner, retry) {
+        if (owner == null) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                model.refreshInstrumentChart(chart)
+                delay(chartRefreshMillis)
+            }
+        }
+    }
+    return { retry++ }
+}
+
+@Composable
+internal fun FullChartScreen(id: String, state: FeatureState, model: FeatureViewModel, dark: Boolean, back: () -> Unit) {
+    val display = model.chartDisplay(id)
+    val chart = ChartKey(id, display.range)
+    val result = state.charts[chart] ?: ResultState()
+    val pro = state.profile?.mode == ExperienceMode.PRO
+    val retryChart = WatchChart(model, chart, state.profile?.id)
+    val symbol = state.instruments[id]?.value?.instrument?.symbol ?: id.substringAfterLast(':')
+    BoxWithConstraints(Modifier.fillMaxSize().testTag("full_chart_screen")) {
+        val detailsHeight = maxHeight * .40f
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = back, modifier = Modifier.testTag("navigate_back")) {
+                    Text(stringResource(R.string.feature_back))
+                }
+                Text(stringResource(R.string.feature_full_chart_title, symbol), Modifier.weight(1f).semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge)
+            }
+            ChartRangePicker(display)
+            val series = result.value
+            if (series == null || series.candles.isEmpty()) {
+                ChartStatus(result, retryChart)
+                series?.let { ChartSource(it, display.range) }
+            } else {
+                PriceChart(series, pro, dark, display, Modifier.fillMaxWidth().weight(1f))
+                Column(Modifier.fillMaxWidth().heightIn(max = detailsHeight).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChartStatus(result, retryChart)
+                    ChartSource(series, display.range)
+                    ChartReadout(series.candles[display.selectedIndex(series.candles)], series.currency, pro = false)
+                    ChartModePicker(pro, display)
+                    ChartOverlays(series, pro, display)
+                    ChartDetails(series, pro, display, includeReadout = false)
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChartContent(
-    series: CandleSeries, range: ChartRange, pro: Boolean, candlesMode: Boolean, dark: Boolean,
-    onSession: (LocalDate?) -> Unit,
-) {
-    SourceLine(series.source)
+private fun ChartRangePicker(display: ChartDisplayState) {
+    val ranges = listOf(
+        ChartRange.DAY to R.string.clarity_screen_range_day,
+        ChartRange.MONTH to R.string.clarity_screen_range_month,
+        ChartRange.QUARTER to R.string.clarity_screen_range_quarter,
+        ChartRange.YEAR to R.string.clarity_screen_range_year,
+    )
+    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ranges.forEach { (option, label) ->
+            ChartControl(label, "range_${option.name.lowercase()}", { display.range = option },
+                selected = display.range == option, description = stringResource(option.label))
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChartModePicker(pro: Boolean, display: ChartDisplayState) {
+    if (pro) {
+        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ChartControl(R.string.feature_chart_line, "chart_line", { display.showCandles = false },
+                selected = !display.showCandles)
+            ChartControl(R.string.feature_chart_candles, "chart_candles", { display.showCandles = true },
+                selected = display.showCandles)
+        }
+    }
+}
+
+@Composable
+private fun ChartControl(label: Int, tag: String, onClick: () -> Unit, selected: Boolean? = null, description: String? = null) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(8.dp)
+    val input = if (selected == null) Modifier.clickable(role = Role.Button, onClick = onClick)
+        else Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick)
+    Box(
+        Modifier.testTag(tag)
+            .semantics { if (description != null) contentDescription = description }
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .clip(shape)
+            .background(if (selected == true) colors.secondaryContainer else colors.surface)
+            .border(1.dp, if (selected == true) colors.primary else colors.outlineVariant, shape)
+            .then(input)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(stringResource(label), style = MaterialTheme.typography.labelLarge,
+            color = if (selected == true) colors.onSecondaryContainer else colors.onSurface)
+    }
+}
+
+@Composable
+private fun ChartStatus(result: ResultState<CandleSeries>, retry: () -> Unit) {
+    if (result.loading && result.value == null) LoadingMark()
+    if (result.error != null && result.value != null) {
+        Text(stringResource(R.string.feature_chart_refresh_failed), style = MaterialTheme.typography.bodySmall)
+    }
+    ErrorLine(result.error, retry)
+}
+
+@Composable
+private fun ChartSource(series: CandleSeries, range: ChartRange) {
+    SourceLine(series.source, Modifier.testTag("chart_source"))
     val intervalLabel = when (series.interval) {
         CandleInterval.DAY -> R.string.feature_interval_day
         CandleInterval.HOUR -> R.string.feature_interval_hour
         CandleInterval.FIFTEEN_MINUTES -> R.string.feature_interval_quarter_hour
     }
     Text(stringResource(intervalLabel), style = MaterialTheme.typography.bodySmall)
-    val candles = series.candles
-    if (candles.isEmpty()) {
+    if (series.candles.isEmpty()) {
         Text(stringResource(R.string.feature_chart_empty))
-        return
-    }
-    val intraday = series.interval != CandleInterval.DAY
-    if (range == ChartRange.DAY && !intraday) {
+    } else if (range == ChartRange.DAY && series.interval == CandleInterval.DAY) {
         Text(stringResource(R.string.clarity_screen_chart_daily_fallback), style = MaterialTheme.typography.bodySmall)
     }
+}
 
-    var volume by rememberSaveable(series.instrumentId) { mutableStateOf(true) }
-    var average by rememberSaveable(series.instrumentId) { mutableStateOf(false) }
-    val hasVolume = remember(candles) { candles.any { it.volume != null } }
-    val hasAverage = candles.size >= 20
-    if (pro && (hasVolume || hasAverage)) {
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChartOverlays(series: CandleSeries, pro: Boolean, display: ChartDisplayState) {
+    if (!pro) return
+    val hasVolume = remember(series.candles) { series.candles.any { it.volume != null } }
+    val hasAverage = series.candles.size >= 20
+    if (hasVolume || hasAverage) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (hasVolume) FilterChip(
-                selected = volume, onClick = { volume = !volume },
+                selected = display.volume, onClick = { display.volume = !display.volume },
                 label = { Text(stringResource(R.string.clarity_screen_chart_volume)) }, modifier = Modifier.testTag("chart_volume"),
             )
             if (hasAverage) FilterChip(
-                selected = average, onClick = { average = !average },
+                selected = display.average, onClick = { display.average = !display.average },
                 label = { Text(stringResource(R.string.clarity_screen_chart_ma)) }, modifier = Modifier.testTag("chart_ma"),
             )
         }
     }
-    var selected by rememberSaveable(series.instrumentId, range, series.interval, candles.last().timestamp.toString()) {
-        mutableIntStateOf(candles.lastIndex)
-    }
-    val index = selected.coerceIn(candles.indices)
-    val description = stringResource(if (candlesMode) R.string.feature_chart_candles else R.string.feature_chart_line)
-    CandleChart(
-        candles = candles, intraday = intraday, modifier = Modifier.fillMaxWidth().height(248.dp).testTag("price_chart"),
-        dark = dark, accent = MaterialTheme.colorScheme.primary, useCandles = candlesMode,
-        showVolume = pro && hasVolume && volume, showAverage = pro && hasAverage && average,
-        selected = index, description = description,
-    ) { next -> if (next in candles.indices) selected = next }
+}
 
-    val point = candles[index]
-    val completed = if (point.complete == true) point else candles.subList(0, index).lastOrNull { it.complete == true }
-    val session = completed?.sessionDate ?: completed?.timestamp?.atZoneSameInstant(ZoneId.of("Europe/Moscow"))?.toLocalDate()
-    LaunchedEffect(session) { onSession(session) }
-    ChartReadout(point, series.currency, pro)
-    if (pro && average && index >= 19) {
+@Composable
+private fun PriceChart(series: CandleSeries, pro: Boolean, dark: Boolean, display: ChartDisplayState, modifier: Modifier) {
+    val rangeKey = display.range to series.interval
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val candles = series.candles
+    val candlesMode = pro && display.showCandles
+    val description = stringResource(if (candlesMode) R.string.feature_chart_candles else R.string.feature_chart_line)
+    val hasVolume = remember(candles) { candles.any { it.volume != null } }
+    key(rangeKey) {
+        CandleChart(
+            candles = candles, intraday = series.interval != CandleInterval.DAY, modifier = modifier.testTag("price_chart"),
+            dark = dark, background = MaterialTheme.colorScheme.background, accent = MaterialTheme.colorScheme.primary,
+            useCandles = candlesMode, showVolume = pro && hasVolume && display.volume,
+            showAverage = pro && candles.size >= 20 && display.average,
+            selected = display.selectedIndex(candles), viewport = display.viewports[rangeKey], description = description,
+            onViewport = {
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) display.viewports[rangeKey] = it
+            },
+        ) { next -> if (display.range == rangeKey.first) display.select(candles, next) }
+    }
+}
+
+@Composable
+private fun ChartDetails(series: CandleSeries, pro: Boolean, display: ChartDisplayState, includeReadout: Boolean = true) {
+    val candles = series.candles
+    val index = display.selectedIndex(candles)
+    if (includeReadout) ChartReadout(candles[index], series.currency, pro)
+    if (pro && display.average && index >= 19) {
         val value = candles.subList(index - 19, index + 1).sumOf { it.close.toBigDecimal() }
             .divide(java.math.BigDecimal(20), 2, java.math.RoundingMode.HALF_UP)
         Text(stringResource(R.string.clarity_screen_chart_ma_value, moneyText(Money(value.toPlainString(), series.currency))),
@@ -378,11 +542,11 @@ private fun ChartContent(
             decimalText(bounds.first.toPlainString()), decimalText(bounds.second.toPlainString())),
             style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { selected = index - 1 }, enabled = index > 0,
+            TextButton(onClick = { display.select(candles, index - 1) }, enabled = index > 0,
                 modifier = Modifier.weight(1f).testTag("chart_previous")) {
                 Text(stringResource(R.string.feature_chart_previous))
             }
-            TextButton(onClick = { selected = index + 1 }, enabled = index < candles.lastIndex,
+            TextButton(onClick = { display.select(candles, index + 1) }, enabled = index < candles.lastIndex,
                 modifier = Modifier.weight(1f).testTag("chart_next")) {
                 Text(stringResource(R.string.feature_chart_next))
             }

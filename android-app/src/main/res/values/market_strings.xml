@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feature_full_chart">Полный график</string>
+    <string name="feature_full_chart_title">График %1$s</string>
+    <string name="feature_chart_refresh_failed">Показаны последние доступные данные</string>
+    <string name="feature_market_depth">Стакан</string>
+    <string name="feature_depth_refresh">Обновить стакан</string>
+    <string name="feature_depth_refresh_failed">Показан предыдущий снимок стакана</string>
+    <string name="feature_depth_subscription_required">Стакан доступен с подпиской на данные биржи.</string>
+    <string name="feature_depth_provider_disabled">Источник данных стакана отключён.</string>
+    <string name="feature_depth_unsupported">Для этого инструмента стакан недоступен.</string>
+    <string name="feature_depth_unavailable">Сейчас стакан недоступен. Попробуйте обновить данные.</string>
+    <string name="feature_depth_demo">Учебный стакан</string>
+    <string name="feature_depth_kraken">Kraken Spot REST</string>
+    <string name="feature_depth_asks">Продажа</string>
+    <string name="feature_depth_bids">Покупка</string>
+    <string name="feature_depth_spread">Спред</string>
+    <string name="feature_depth_price">Цена, %1$s</string>
+    <string name="feature_depth_quantity">Объём, %1$s</string>
+</resources>

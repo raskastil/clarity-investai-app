@@ -47,9 +47,11 @@ internal fun dateText(timestamp: OffsetDateTime): String =
     timestamp.atZoneSameInstant(ZoneId.systemDefault())
         .format(DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", russian))
 
-internal fun marketDateText(timestamp: OffsetDateTime): String =
-    timestamp.atZoneSameInstant(ZoneId.of("Europe/Moscow"))
-        .format(DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", russian)) + " МСК"
+internal fun marketDateText(timestamp: OffsetDateTime, showSeconds: Boolean = false): String {
+    val format = if (showSeconds) "d MMM yyyy, HH:mm:ss" else "d MMM yyyy, HH:mm"
+    return timestamp.atZoneSameInstant(ZoneId.of("Europe/Moscow"))
+        .format(DateTimeFormatter.ofPattern(format, russian)) + " МСК"
+}
 
 internal fun signed(value: String, formatted: String): String =
     if (value.toBigDecimalOrNull()?.signum() == 1) "+$formatted" else formatted

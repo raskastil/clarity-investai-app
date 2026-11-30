@@ -95,6 +95,25 @@ internal data class CandleSeries(
     val candles: List<Candle>,
 )
 
+internal enum class DepthSource { DEMO_SYNTHETIC, KRAKEN_SPOT_REST }
+internal enum class DepthUnavailableReason { SUBSCRIPTION_REQUIRED, PROVIDER_DISABLED, UNSUPPORTED_INSTRUMENT, PROVIDER_UNAVAILABLE }
+
+internal data class DepthLevel(val price: String, val quantity: String)
+
+internal data class DepthSnapshot(
+    val symbol: String,
+    val baseAsset: String,
+    val quoteAsset: String,
+    val source: DepthSource,
+    val observedAt: OffsetDateTime,
+    val freshness: FreshnessStatus,
+    val bids: List<DepthLevel>,
+    val asks: List<DepthLevel>,
+    val spread: String,
+)
+
+internal data class MarketDepth(val snapshot: DepthSnapshot?, val unavailableReason: DepthUnavailableReason?)
+
 internal data class Overview(
     val openValue: Money,
     val costBasis: Money,

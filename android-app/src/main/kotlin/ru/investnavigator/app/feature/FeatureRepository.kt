@@ -19,6 +19,7 @@ import ru.investnavigator.api.models.DemoSessionRequest
 import ru.investnavigator.api.models.EmailRequest
 import ru.investnavigator.api.models.InvestorExperience as ApiInvestorExperience
 import ru.investnavigator.api.models.LoginRequest
+import ru.investnavigator.api.models.OrderBookAvailability
 import ru.investnavigator.api.models.RefreshRequest
 import ru.investnavigator.api.models.RegisterRequest
 import ru.investnavigator.api.models.ResetPasswordRequest
@@ -54,6 +55,7 @@ internal interface FeatureRepository {
     suspend fun instrument(id: String): Instrument
     suspend fun quote(id: String): Quote
     suspend fun candles(id: String, interval: CandleInterval): CandleSeries
+    suspend fun marketDepth(id: String): MarketDepth
     suspend fun overview(): Overview
     suspend fun positions(): List<Position>
     suspend fun transactions(): List<Transaction>
@@ -224,6 +226,15 @@ internal class RetrofitFeatureRepository(
         authorized { it.createService(MarketApi::class.java).getInstrumentQuote(id) }.toPresentation()
     override suspend fun candles(id: String, interval: CandleInterval) =
         authorized { it.createService(MarketApi::class.java).getInstrumentCandles(id, interval.toApi()) }.toPresentation()
+    override suspend fun marketDepth(id: String): MarketDepth {
+        val result = authorized { it.createService(MarketApi::class.java).getInstrumentOrderBook(id) }
+        val snapshot = result.snapshot?.takeIf { result.availability == OrderBookAvailability.AVAILABLE }?.let {
+            DepthSnapshot(it.symbol, it.baseAsset, it.quoteAsset, DepthSource.valueOf(it.source.name), it.observedAt,
+                FreshnessStatus.valueOf(it.freshness.name), it.bids.map { level -> DepthLevel(level.price, level.quantity) },
+                it.asks.map { level -> DepthLevel(level.price, level.quantity) }, it.spread)
+        }
+        return MarketDepth(snapshot, result.unavailableReason?.let { DepthUnavailableReason.valueOf(it.name) })
+    }
 
     override suspend fun overview() =
         authorized { it.createService(PortfolioApi::class.java).getPortfolioOverview() }.toPresentation()
