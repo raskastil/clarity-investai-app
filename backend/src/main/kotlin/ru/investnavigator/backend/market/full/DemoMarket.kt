@@ -11,7 +11,6 @@ import ru.investnavigator.api.models.Market
 import ru.investnavigator.api.models.MarketCapabilities
 import ru.investnavigator.api.models.Money
 import ru.investnavigator.api.models.Quote
-import ru.investnavigator.api.models.QuoteUnavailableReason
 import java.math.BigDecimal
 import java.sql.PreparedStatement
 import java.sql.ResultSet
@@ -142,12 +141,15 @@ internal class DemoMarket(private val dataSource: DataSource) {
         }
 }
 
-private const val DEMO_DAILY_CANDLE_LIMIT = 264
+private const val DEMO_DAILY_CANDLE_LIMIT = 366
 
 private val demoIncrements = mapOf(
     "MOEX:TQBR:SBER" to BigDecimal.TEN,
     "MOEX:TQBR:LKOH" to BigDecimal.ONE,
+    "MOEX:TQBR:VTBR" to BigDecimal.ONE,
     "MOEX:TQTF:DEMOFUND" to BigDecimal.ONE,
+    "DEMO:FICTIONAL:BLB" to BigDecimal.ONE,
+    "DEMOCRYPTO:ETH:USD" to BigDecimal("0.00000001"),
     "DEMOCRYPTO:BTC:USD" to BigDecimal("0.00000001")
 )
 

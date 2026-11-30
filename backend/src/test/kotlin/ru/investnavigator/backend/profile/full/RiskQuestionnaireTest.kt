@@ -36,8 +36,24 @@ class RiskQuestionnaireTest {
     @Test
     fun invalidQuestionnaireVersionAndDuplicateQuestionAreRejected() {
         val valid = answers(listOf(0, 0, 0, 0))
+        assertFailsWith<AccountFault> { RiskQuestionnaire.assess(RiskAnswers("3", valid), at) }
         assertFailsWith<AccountFault> { RiskQuestionnaire.assess(RiskAnswers("2", valid), at) }
         assertFailsWith<AccountFault> { RiskQuestionnaire.assess(RiskAnswers("1", valid.dropLast(1) + valid.first()), at) }
+    }
+
+    @Test
+    fun directRiskChoiceUsesOnlyTheVersionTwoAnswer() {
+        val choices = mapOf("conservative" to Level.CONSERVATIVE, "balanced" to Level.BALANCED, "aggressive" to Level.AGGRESSIVE)
+        for ((option, level) in choices) {
+            val input = RiskAnswers("2", listOf(RiskAnswer("risk_preference", option)))
+            assertEquals(level, RiskQuestionnaire.assess(input, at).level)
+        }
+        assertFailsWith<AccountFault> {
+            RiskQuestionnaire.assess(RiskAnswers("2", listOf(RiskAnswer("risk_preference", "skip"))), at)
+        }
+        assertFailsWith<AccountFault> {
+            RiskQuestionnaire.assess(RiskAnswers("2", listOf(RiskAnswer("experience", "balanced"))), at)
+        }
     }
 
     private fun answers(scores: List<Int>) = questions.zip(scores).map { (question, score) ->

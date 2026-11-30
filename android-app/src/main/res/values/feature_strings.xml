@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="feature_app_name">ИнвестНавигатор</string>
+    <string name="feature_app_name" translatable="false">Clarity</string>
     <string name="feature_welcome_intro">Учебный портфель, обзор рынка и разбор данных с ИИ-помощником.</string>
     <string name="feature_demo_enter">Попробовать демо</string>
     <string name="feature_demo_label">Демо-данные</string>
@@ -54,9 +54,9 @@
     <string name="feature_assistant">ИИ-помощник</string>
     <string name="feature_profile">Профиль</string>
     <string name="feature_setup_mode">Режим обучения</string>
-    <string name="feature_beginner">Начинающий</string>
+    <string name="feature_beginner">Lite</string>
     <string name="feature_beginner_description">Линейный график и подсказки к рыночным данным.</string>
-    <string name="feature_pro">Про</string>
+    <string name="feature_pro">Pro</string>
     <string name="feature_pro_description">Свечи, цены открытия и закрытия, диапазон и объём торгов.</string>
     <string name="feature_interests">Интересующие рынки</string>
     <string name="feature_interests_description">Выбранные площадки будут выше в каталоге.</string>
@@ -81,11 +81,11 @@
     <string name="feature_risk_start">Начать опрос</string>
     <string name="feature_risk_retake">Пройти опрос заново</string>
     <string name="feature_risk_conservative">Консервативный</string>
-    <string name="feature_risk_conservative_description">По вашим ответам важнее сохранить капитал и иметь доступ к деньгам в ближайшее время.</string>
-    <string name="feature_risk_balanced">Сбалансированный</string>
-    <string name="feature_risk_balanced_description">По вашим ответам приемлемы умеренные колебания стоимости при достаточно длительном горизонте.</string>
+    <string name="feature_risk_conservative_description">На первом месте сохранение капитала и небольшой разброс результатов.</string>
+    <string name="feature_risk_balanced">Умеренный</string>
+    <string name="feature_risk_balanced_description">Допустимы умеренные колебания стоимости на более долгом горизонте.</string>
     <string name="feature_risk_aggressive">Агрессивный</string>
-    <string name="feature_risk_aggressive_description">По вашим ответам вы готовы к значительным временным колебаниям стоимости.</string>
+    <string name="feature_risk_aggressive_description">Допустимы сильные колебания стоимости, включая заметные просадки.</string>
     <string name="feature_name">Имя</string>
     <string name="feature_statistics">Статистика</string>
     <string name="feature_holding_count">Позиций в портфеле — %1$d</string>

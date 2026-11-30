@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Check Clarity on a disposable emulator at the fresh Lite demo portfolio."""
+
+import argparse
+import re
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+
+APP_ID = "ru.investnavigator.app"
+SBER = "MOEX:TQBR:SBER"
+SBER_QUESTION = "Что произошло с акциями Сбербанка сегодня? Объясни, что показывает график."
+DISCLOSURE = "ИИ может ошибаться. Проверяйте данные перед принятием решений."
+
+
+class AndroidScreen:
+    def __init__(self, adb, serial):
+        self.command = [adb, "-s", serial]
+
+    def run(self, *args):
+        return subprocess.check_output([*self.command, *args], timeout=20).decode("utf-8")
+
+    def hierarchy(self):
+        raw = self.run("exec-out", "uiautomator", "dump", "/dev/tty")
+        return ET.fromstring(raw[raw.index("<?xml"):raw.index("</hierarchy>") + len("</hierarchy>")])
+
+    @staticmethod
+    def matches(layout, label):
+        return [
+            node for node in layout.iter("node")
+            if node.get("resource-id") in (label, f"{APP_ID}:id/{label}")
+            or label in (node.get("text"), node.get("content-desc"))
+        ]
+
+    @staticmethod
+    def center(node):
+        left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds", "")))
+        return (left + right) // 2, (top + bottom) // 2
+
+    def scroll(self, layout, down=True):
+        app = next(node for node in layout.iter("node") if node.get("package") == APP_ID)
+        left, top, right, bottom = map(int, re.findall(r"\d+", app.get("bounds", "")))
+        middle = (left + right) // 2
+        start = top + (bottom - top) * 76 // 100
+        end = top + (bottom - top) * 28 // 100
+        if not down:
+            start, end = end, start
+        self.run("shell", "input", "swipe", str(middle), str(start), str(middle), str(end), "350")
+
+    def find(self, label, *, scroll=None, enabled=False, attempts=8):
+        for attempt in range(attempts):
+            try:
+                layout = self.hierarchy()
+            except (ValueError, ET.ParseError, subprocess.CalledProcessError):
+                time.sleep(0.3)
+                continue
+            nodes = self.matches(layout, label)
+            node = next((item for item in nodes if not enabled or item.get("enabled") == "true"), None)
+            if node is not None:
+                return node
+            if scroll is not None and attempt > 0:
+                self.scroll(layout, down=scroll)
+            time.sleep(0.3)
+        raise AssertionError(f"Clarity element unavailable: {label}")
+
+    def tap(self, label, *, scroll=None):
+        x, y = self.center(self.find(label, scroll=scroll, enabled=True))
+        self.run("shell", "input", "tap", str(x), str(y))
+
+    def type_number(self, tag, number):
+        self.tap(tag, scroll=True)
+        self.run("shell", "input", "text", str(number))
+        self.run("shell", "input", "keyevent", "KEYCODE_BACK")
+
+
+def exercise(screen, record_sale):
+    screen.find("Основной портфель")
+    screen.tap("allocation_fund", scroll=True)
+    screen.tap("Ограничения рекомендаций", scroll=True)
+    screen.find("Ограничения рекомендаций")
+    screen.run("shell", "input", "keyevent", "KEYCODE_BACK")
+
+    screen.tap("open_holdings", scroll=True)
+    screen.find("Мои активы")
+    screen.tap(f"holding_{SBER}", scroll=True)
+    screen.find("Сбербанк")
+    screen.find("quote_price")
+    screen.tap("range_month", scroll=True)
+    screen.find("chart", scroll=True)
+    screen.find("chart_point_close", scroll=True)
+
+    screen.tap("ask_instrument", scroll=True)
+    screen.find("SBER · MOEX")
+    screen.find(SBER_QUESTION)
+    screen.find(DISCLOSURE)
+    layout = screen.hierarchy()
+    assert len(screen.matches(layout, SBER_QUESTION)) == 1, "Expected one visible SBER question"
+    screen.tap("chat_back_instrument")
+
+    screen.tap("instrument_switch_mode", scroll=False)
+    screen.tap("chart_candles", scroll=True)
+    screen.find("chart_point_close", scroll=True)
+    screen.tap("trade_sell", scroll=True)
+    screen.find("Симуляция продажи")
+    screen.type_number("trade_quantity", 20)
+    screen.tap("trade_use_quote", scroll=True)
+    screen.tap("Проверить сделку", scroll=True)
+    screen.find("20 ед. по 260,00\u00a0₽", scroll=True)
+    screen.tap("Изменить", scroll=True)
+    screen.find("20", scroll=False)
+    screen.tap("Проверить сделку", scroll=True)
+    if not record_sale:
+        screen.find("Записать продажу", scroll=True)
+        screen.tap("Отмена", scroll=True)
+        return
+
+    screen.tap("Записать продажу", scroll=True)
+    screen.find("Сделка записана")
+    screen.find("Продать · SBER", scroll=True)
+    screen.tap("К портфелю", scroll=False)
+    screen.tap("open_holdings", scroll=True)
+    screen.find("100 шт.", scroll=True)
+    screen.run("shell", "am", "force-stop", APP_ID)
+    screen.run("shell", "am", "start", "-n", f"{APP_ID}/.demo.MainActivity")
+    screen.find("Мои активы")
+    screen.find("100 шт.", scroll=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--adb", default="adb")
+    parser.add_argument("--serial", required=True)
+    parser.add_argument("--record-sale", action="store_true",
+                        help="Record 20 SBER in this disposable demo and check holdings after restart.")
+    args = parser.parse_args()
+    exercise(AndroidScreen(args.adb, args.serial), args.record_sale)
+    print("Clarity portfolio, allocation, holdings, context question, chart and trade review passed.")
+    if args.record_sale:
+        print("Simulated sale, ledger, updated holdings and restart passed.")
+
+
+if __name__ == "__main__":
+    main()

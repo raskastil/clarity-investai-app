@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feature_preferences">Предпочтения</string>
+    <string name="feature_settings">Настройки</string>
+    <string name="feature_active_mode">Режим %1$s</string>
+    <string name="feature_suggested_mode">Рекомендованный режим — %1$s</string>
+    <string name="feature_lite_full">Lite · Начинающий</string>
+    <string name="feature_pro_full">Pro · Продвинутый</string>
+    <string name="feature_preview_portfolio">Пример учебного портфеля</string>
+    <string name="feature_onboarding_experience">Ваш опыт в инвестициях</string>
+    <string name="feature_choose_risk">Какой уровень риска вам комфортен?</string>
+    <string name="feature_setup_fx">RUB по умолчанию. Для USD нужен источник курсов. EUR пока недоступна.</string>
+    <string name="feature_setup_currency_unavailable">Для выбранной валюты курсы недоступны. Базовая валюта портфеля сохранена.</string>
+    <string name="feature_complete_setup">Завершите настройку портфеля</string>
+    <string name="feature_interest_moex">Московская биржа</string>
+    <string name="feature_interest_spb">СПБ Биржа</string>
+    <string name="feature_interest_nasdaq">NASDAQ</string>
+    <string name="feature_interest_nyse">NYSE</string>
+    <string name="feature_interest_crypto">Криптовалюты</string>
+    <string name="feature_interest_forex">Forex</string>
+    <string name="feature_interest_available">Есть данные</string>
+    <string name="feature_interest_in_demo">Есть в демо</string>
+    <string name="feature_interest_not_available">Пока без данных</string>
+    <string name="feature_currencies_unavailable">Курсы недоступны: %1$s</string>
+
+    <string name="feature_first_name_optional">Имя (по желанию)</string>
+    <string name="feature_last_name_optional">Фамилия (по желанию)</string>
+    <string name="feature_age_optional">Возрастная группа (по желанию)</string>
+    <string name="feature_choose_avatar">Выбрать аватар</string>
+    <string name="feature_avatar_initial">Инициал</string>
+    <string name="feature_avatar_leaf">Лист</string>
+    <string name="feature_avatar_spark">Звезда</string>
+    <string name="feature_stats_day">За день</string>
+    <string name="feature_stats_period">За период</string>
+    <string name="feature_stats_reference">Демо-сравнение на %1$s</string>
+    <string name="feature_stats_unrealized">Нереализованный результат</string>
+    <string name="feature_stats_daily_unavailable">Дневное сравнение недоступно.</string>
+    <string name="feature_stats_valuation_at">Оценка на %1$s</string>
+    <string name="feature_stats_trade_dates">Сделки за %1$s–%2$s</string>
+    <string name="feature_stats_session_trades">Сделок за %1$s — %2$d</string>
+    <string name="feature_stats_change">%1$s (%2$s %%)</string>
+    <string name="feature_risk_last_updated">Обновлено %1$s</string>
+
+    <string name="feature_done">Готово</string>
+    <string name="feature_demo_check">Демо-проверка</string>
+    <string name="feature_demo_check_detail">По желанию просмотрите фото или учебный образец. Фото открывается на устройстве и очищается при выходе.</string>
+    <string name="feature_demo_check_confirmed">Предпросмотр подтверждён. Изображение очищено.</string>
+    <string name="feature_document_type">Тип документа</string>
+    <string name="feature_document_passport">Паспорт</string>
+    <string name="feature_document_driver">Водительское удостоверение</string>
+    <string name="feature_document_id">ID-карта</string>
+    <string name="feature_document_pick">Выбрать фото</string>
+    <string name="feature_document_preview">Предпросмотр выбранного фото</string>
+    <string name="feature_document_error">Не удалось открыть фото. Выберите другое изображение.</string>
+    <string name="feature_document_example">Показать учебный образец</string>
+    <string name="feature_document_example_label">Учебный образец</string>
+    <string name="feature_document_example_copy">Имя владельца · Образец документа</string>
+</resources>

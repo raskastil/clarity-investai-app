@@ -17,15 +17,30 @@ internal data class Profile(
     val baseCurrency: String,
     val theme: ThemePreference? = null,
     val onboardingCompletedAt: OffsetDateTime? = null,
+    val firstName: String? = null,
+    val lastName: String? = null,
+    val markets: Set<String>? = null,
+    val experience: InvestingExperience? = null,
 )
 
 internal data class ProfilePreferences(
     val theme: ThemePreference? = null,
     val mode: ExperienceMode? = null,
     val baseCurrency: String? = null,
+    val markets: Set<String>? = null,
 )
 
-internal data class Onboarding(val mode: ExperienceMode, val completedAt: OffsetDateTime?)
+internal data class Onboarding(
+    val mode: ExperienceMode,
+    val completedAt: OffsetDateTime?,
+    val experience: InvestingExperience? = null,
+)
+
+internal data class RegistrationDetails(
+    val firstName: String? = null,
+    val lastName: String? = null,
+    val ageBand: String? = null,
+)
 
 internal data class RiskProfile(val level: Level, val assessedAt: OffsetDateTime? = null) {
     enum class Level { CONSERVATIVE, BALANCED, AGGRESSIVE }
@@ -90,7 +105,13 @@ internal data class Overview(
     val source: DataSource,
     val coverage: PortfolioCoverage? = null,
     val insights: List<PortfolioInsight>? = null,
-)
+    val previousOpenValue: Money? = null,
+    val dailyGain: Money? = null,
+    val dailyPercent: String? = null,
+    val dailyBasis: DailyBasis? = null,
+) {
+    enum class DailyBasis { DEMO_REFERENCE }
+}
 
 internal data class Allocation(val kind: InstrumentKind, val percent: String)
 internal data class PortfolioCoverage(val pricedPositions: Int, val totalPositions: Int)
@@ -103,6 +124,9 @@ internal data class Position(
     val fxSource: DataSource?,
     val valuationStatus: ValuationStatus?,
     val costBasisAvailable: Boolean?,
+    val dailyGain: Money? = null,
+    val dailyPercent: String? = null,
+    val dailyBasis: ChangePeriod? = null,
 ) {
     enum class ValuationStatus { MISSING_QUOTE, MISSING_VALUATION_FX, MISSING_HISTORICAL_FX }
 }
@@ -149,6 +173,8 @@ internal data class ChatRequest(
     val instrumentId: String? = null,
     val context: ChatContext? = null,
     val mode: ExperienceMode? = null,
+    val chartRange: ChartRange? = null,
+    val sessionDate: LocalDate? = null,
 )
 
 internal data class ChatTurn(val user: ChatMessage, val assistant: ChatMessage)
@@ -176,10 +202,11 @@ internal data class ChatEvidence(
     val instrumentId: String?,
     val from: LocalDate?,
     val through: LocalDate?,
+    val values: Map<String, String>? = null,
 ) {
-    enum class Kind { QUOTE, CANDLE, PORTFOLIO }
+    enum class Kind { QUOTE, CANDLE, PORTFOLIO, NEWS, DIVIDEND }
     enum class Period {
-        POINT_IN_TIME, PREVIOUS_CLOSE, ROLLING_24H, COMPLETED_DAILY_SESSIONS,
+        POINT_IN_TIME, PREVIOUS_CLOSE, ROLLING_24H, COMPLETED_DAILY_SESSION, COMPLETED_DAILY_SESSIONS,
         PRICED_ALLOCATION, PRICED_POSITION_WEIGHTS, ASSESSMENT,
     }
 }

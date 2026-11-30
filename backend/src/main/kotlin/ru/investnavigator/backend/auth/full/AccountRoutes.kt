@@ -31,6 +31,7 @@ import ru.investnavigator.backend.ensureRequestId
 import ru.investnavigator.backend.sendError
 import ru.investnavigator.api.models.ExperienceMode
 import ru.investnavigator.backend.portfolio.full.parseTrade
+import ru.investnavigator.backend.profile.full.ProfileIdentity
 import java.io.IOException
 import java.nio.ByteBuffer
 
@@ -41,7 +42,7 @@ fun Route.accountRoutes(feature: AccountsFeature) {
             post("/register") {
                 call.accountResponse(HttpStatusCode.Accepted) {
                     val body = call.jsonBody()
-                    feature.register(body.email(), newPassword(body.string("password", 256)))
+                    feature.register(body.email(), newPassword(body.string("password", 256)), ProfileIdentity.parse(body))
                 }
             }
             post("/verify-email") {

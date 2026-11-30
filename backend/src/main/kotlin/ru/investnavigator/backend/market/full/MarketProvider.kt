@@ -187,7 +187,7 @@ internal enum class MarketStatus(val wireValue: FreshnessStatus) {
 }
 
 internal enum class Feed(private val kind: SourceKind, private val displayName: String) {
-    DEMO(SourceKind.SYNTHETIC, "Учебные данные ИнвестНавигатора"),
+    DEMO(SourceKind.SYNTHETIC, "Учебные данные Clarity"),
     MOEX(SourceKind.EXCHANGE, "MOEX ISS"),
     KRAKEN(SourceKind.EXCHANGE, "Kraken"),
     KRAKEN_TICKER(SourceKind.EXCHANGE, "Kraken (время получения)"),

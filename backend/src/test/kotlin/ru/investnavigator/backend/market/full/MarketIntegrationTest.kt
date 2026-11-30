@@ -2,6 +2,7 @@ package ru.investnavigator.backend.market.full
 
 import org.postgresql.ds.PGSimpleDataSource
 import ru.investnavigator.api.models.FreshnessStatus
+import ru.investnavigator.api.models.QuoteUnavailableReason
 import ru.investnavigator.api.models.SourceKind
 import ru.investnavigator.backend.market.full.MarketServiceTest.Companion.BTC
 import ru.investnavigator.backend.market.full.MarketServiceTest.Companion.DAY
@@ -33,8 +34,11 @@ class MarketIntegrationTest {
         assertNull(service.fx(true, "USD", "RUB", LocalDate.parse("2026-10-22")))
         assertEquals("0.01", service.fx(true, "RUB", "USD", LocalDate.parse("2026-10-23"))?.rate)
 
-        assertEquals(listOf("MOEX", "DEMOCRYPTO"), service.markets(true).map { it.id })
-        assertEquals(setOf(SBER, "MOEX:TQBR:LKOH", "MOEX:TQTF:DEMOFUND", demoId),
+        assertEquals(listOf("MOEX", "DEMO", "DEMOCRYPTO"), service.markets(true).map { it.id })
+        assertEquals(setOf(
+            SBER, "MOEX:TQBR:LKOH", "MOEX:TQTF:DEMOFUND", "MOEX:TQBR:VTBR", "DEMO:FICTIONAL:BLB",
+            demoId, "DEMOCRYPTO:ETH:USD",
+        ),
             service.instruments(true).map { it.id }.toSet())
         assertNull(service.instrument(true, BTC))
         assertNull(service.instrument(false, demoId))
@@ -63,8 +67,23 @@ class MarketIntegrationTest {
             originalSeedCandles.map { it.close })
         assertTrue(series.candles.all { it.complete == true })
         assertEquals("2.10", service.closedDailyComparison(true, SBER)?.changePercent)
-        assertEquals("60000.00", service.quote(true, demoId)?.price?.amount)
-        assertEquals(FreshnessStatus.UNAVAILABLE, service.candles(true, demoId, DAY)?.source?.freshness)
+        for ((id, prices) in mapOf(
+            "MOEX:TQBR:VTBR" to listOf("120.00", "122.30"),
+            "DEMOCRYPTO:ETH:USD" to listOf("3021.00", "3000.00"),
+            demoId to listOf("59000.00", "60000.00"),
+            "DEMO:FICTIONAL:BLB" to listOf("16.10", "16.25"),
+        )) {
+            val instrumentQuote = assertNotNull(service.quote(true, id))
+            val instrumentSeries = assertNotNull(service.candles(true, id, DAY))
+            assertEquals(prices, listOf(instrumentQuote.previousClose?.amount, instrumentQuote.price?.amount))
+            assertEquals(prices, instrumentSeries.candles.takeLast(2).map { it.close })
+            val dates = instrumentSeries.candles.map { assertNotNull(it.sessionDate) }
+            assertEquals(dates.distinct().sorted(), dates)
+            assertEquals(LocalDate.parse("2025-10-30"), dates.first())
+            assertEquals(LocalDate.parse("2026-10-30"), dates.last())
+            assertTrue(dates.size <= 366)
+            assertEquals(FreshnessStatus.SNAPSHOT, instrumentSeries.source.freshness)
+        }
     }
 
     @Test
@@ -79,11 +98,19 @@ class MarketIntegrationTest {
                 throw error
             }
         }
-        val service = MarketService(noDemoDatabase(), MarketConfig(moexQuotesEnabled = true), http = transport)
+        val service = MarketService(noDemoDatabase(), MarketConfig(
+            moexQuotesEnabled = true, moexHistoryEnabled = true, krakenEnabled = true, bankOfRussiaEnabled = true,
+        ), http = transport)
 
         val moex = assertNotNull(service.quote(false, SBER))
-        println("$SBER quote ${moex.source.freshness} asOf=${moex.source.timestamp} fetchedAt=${moex.source.fetchedAt}")
+        val moexHistory = assertNotNull(service.candles(false, SBER, DAY))
+        println("$SBER quote ${moex.source.freshness} reason=${moex.unavailableReason} " +
+            "asOf=${moex.source.timestamp} fetchedAt=${moex.source.fetchedAt}")
+        println("$SBER day ${moexHistory.source.freshness} count=${moexHistory.candles.size}")
         assertEquals(SourceKind.EXCHANGE, moex.source.kind)
+        if (moex.price == null) {
+            assertTrue(moex.unavailableReason in setOf(QuoteUnavailableReason.NO_DATA, QuoteUnavailableReason.PROVIDER_UNAVAILABLE))
+        }
 
         val cryptoResults = listOf(BTC, ETH).map { id ->
             val quote = assertNotNull(service.quote(false, id))

@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: ИнвестНавигатор API
+  title: Clarity API
   version: 0.1.0
   description: Учебный API для демо-сессий, аккаунтов, рыночных данных, симулированного портфеля и ассистента.
 servers:
@@ -104,6 +104,12 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/RegisterRequest'
+            example:
+              email: learner@example.com
+              password: example-password
+              firstName: Анна
+              lastName: Иванова
+              ageBand: '25-34'
       responses:
         '202':
           description: Успешный ответ.
@@ -300,6 +306,7 @@ paths:
       - Demo
       operationId: createDemoSession
       summary: Создать учебную сессию
+      description: Демо доступно без регистрации. Режим интерфейса можно изменить, сохранив владельца и портфель.
       security: []
       requestBody:
         required: true
@@ -353,6 +360,7 @@ paths:
       - Profiles
       operationId: getCapabilities
       summary: Доступные возможности
+      description: Доступность регистрации и восстановления пароля зависит от настройки почты. Демо доступно независимо.
       security: []
       responses:
         '200':
@@ -402,6 +410,18 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ProfilePreferences'
+            examples:
+              displayMode:
+                summary: Переключить текущий профиль в Pro
+                value:
+                  mode: PRO
+              preferences:
+                summary: Сохранить независимые настройки
+                value:
+                  theme: SYSTEM
+                  baseCurrency: RUB
+                  ageBand: '25-34'
+                  markets: [MOEX, SPB, NASDAQ, NYSE, CRYPTO, FOREX]
       responses:
         '200':
           description: Успешный ответ.
@@ -428,7 +448,7 @@ paths:
       tags:
       - Profiles
       operationId: getOnboarding
-      summary: Режим обучения
+      summary: Опыт и режим обучения
       responses:
         '200':
           description: Успешный ответ.
@@ -439,6 +459,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Onboarding'
+              example:
+                mode: PRO
+                completedAt: '2026-10-30T15:40:00Z'
+                experience: UNDER_ONE_YEAR
         '401':
           $ref: '#/components/responses/Error401'
         default:
@@ -447,13 +471,16 @@ paths:
       tags:
       - Profiles
       operationId: putOnboarding
-      summary: Режим обучения
+      summary: Сохранить опыт и режим обучения
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/Onboarding'
+            example:
+              mode: BEGINNER
+              experience: UNDER_ONE_YEAR
       responses:
         '200':
           description: Успешный ответ.
@@ -464,6 +491,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Onboarding'
+              example:
+                mode: BEGINNER
+                completedAt: '2026-10-30T15:40:00Z'
+                experience: UNDER_ONE_YEAR
         '400':
           $ref: '#/components/responses/Error400'
         '401':
@@ -497,12 +528,30 @@ paths:
       - Profiles
       operationId: putRiskProfile
       summary: Профиль риска
+      description: Версия 2 сохраняет выбранный учебный профиль риска. Версия 1 рассчитывает его по четырём ответам.
+        Пропуск шага не отправляет запрос и сохраняет прежнюю оценку, если она была.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/RiskAnswers'
+            examples:
+              preference:
+                summary: Выбрать умеренный профиль
+                value:
+                  questionnaireVersion: '2'
+                  answers:
+                  - {questionId: risk_preference, optionId: balanced}
+              questionnaire:
+                summary: Рассчитать риск по анкете версии 1
+                value:
+                  questionnaireVersion: '1'
+                  answers:
+                  - {questionId: experience, optionId: under_one_year}
+                  - {questionId: drawdown_tolerance, optionId: up_to_15_percent}
+                  - {questionId: investment_horizon, optionId: one_to_five_years}
+                  - {questionId: liquidity_need, optionId: within_one_year}
       responses:
         '200':
           description: Успешный ответ.
@@ -513,6 +562,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RiskProfile'
+              example:
+                level: BALANCED
+                assessedAt: '2026-10-30T15:40:00Z'
+                questionnaireVersion: '2'
         '400':
           $ref: '#/components/responses/Error400'
         '401':
@@ -540,6 +593,10 @@ paths:
               example:
               - id: MOEX
                 name: Московская биржа
+                capabilities:
+                  quotes: true
+                  candles: true
+                  fx: false
         '401':
           $ref: '#/components/responses/Error401'
         default:
@@ -550,6 +607,7 @@ paths:
       - Market
       operationId: listInstruments
       summary: Каталог учебных инструментов
+      description: Каталог может включать инструменты из ранее заведённых портфелей. Начальные позиции новых демо-сессий перечислены в примере GET /v1/portfolio/positions.
       responses:
         '200':
           description: Успешный ответ.
@@ -618,7 +676,8 @@ paths:
       tags:
       - Market
       operationId: getInstrumentQuote
-      summary: Учебная котировка
+      summary: Котировка инструмента
+      description: Источник и свежесть передаются вместе с ценой. Демо-цена относится к фиксированному учебному срезу.
       parameters:
       - name: instrumentId
         in: path
@@ -650,7 +709,7 @@ paths:
                 changePeriod: PREVIOUS_CLOSE
                 source:
                   kind: SYNTHETIC
-                  name: Учебные данные ИнвестНавигатора
+                  name: Учебные данные Clarity
                   timestamp: '2026-10-30T15:40:00Z'
                   fetchedAt: '2026-10-30T15:40:00Z'
                   freshness: SNAPSHOT
@@ -667,7 +726,8 @@ paths:
       tags:
       - Market
       operationId: getInstrumentCandles
-      summary: Дневные свечи SBER
+      summary: Свечи инструмента
+      description: Доступные интервалы зависят от инструмента и источника. При отсутствии данных список свечей пуст.
       parameters:
       - name: instrumentId
         in: path
@@ -698,7 +758,7 @@ paths:
                 currency: RUB
                 source:
                   kind: SYNTHETIC
-                  name: Учебные данные ИнвестНавигатора
+                  name: Учебные данные Clarity
                   timestamp: '2026-10-30T15:40:00Z'
                   fetchedAt: '2026-10-30T15:40:00Z'
                   freshness: SNAPSHOT
@@ -755,6 +815,14 @@ paths:
                 realizedGain:
                   amount: '0.00'
                   currency: RUB
+                previousOpenValue:
+                  amount: '244600.00'
+                  currency: RUB
+                dailyGain:
+                  amount: '3900.00'
+                  currency: RUB
+                dailyPercent: '1.59'
+                dailyBasis: DEMO_REFERENCE
                 allocation:
                 - kind: STOCK
                   percent: '62'
@@ -764,13 +832,13 @@ paths:
                   percent: '12'
                 source:
                   kind: SYNTHETIC
-                  name: Учебные данные ИнвестНавигатора
+                  name: Учебные данные Clarity
                   timestamp: '2026-10-30T15:40:00Z'
                   fetchedAt: '2026-10-30T15:40:00Z'
                   freshness: SNAPSHOT
                 coverage:
-                  pricedPositions: 4
-                  totalPositions: 4
+                  pricedPositions: 5
+                  totalPositions: 5
         '401':
           $ref: '#/components/responses/Error401'
         default:
@@ -781,6 +849,7 @@ paths:
       - Portfolio
       operationId: listPortfolioPositions
       summary: Позиции учебного портфеля
+      description: Пример показывает исходные позиции новой демо-сессии до учебных сделок.
       responses:
         '200':
           description: Успешный ответ.
@@ -808,6 +877,53 @@ paths:
                 value:
                   amount: '31200.00'
                   currency: RUB
+                fxToBase: '1'
+                dailyGain: {amount: '642.00', currency: RUB}
+                dailyPercent: '2.10'
+                dailyBasis: PREVIOUS_CLOSE
+              - instrument:
+                  id: MOEX:TQBR:VTBR
+                  symbol: VTBR
+                  name: ВТБ
+                  marketId: MOEX
+                  kind: STOCK
+                  currency: RUB
+                quantity: '1000'
+                costBasis: {amount: '107200.00', currency: RUB}
+                value: {amount: '122300.00', currency: RUB}
+                fxToBase: '1'
+              - instrument:
+                  id: DEMOCRYPTO:ETH:USD
+                  symbol: ETH/USD
+                  name: Эфир
+                  marketId: DEMOCRYPTO
+                  kind: CRYPTO
+                  currency: USD
+                quantity: '0.02'
+                costBasis: {amount: '6000.00', currency: RUB}
+                value: {amount: '6000.00', currency: RUB}
+                fxToBase: '100'
+              - instrument:
+                  id: DEMOCRYPTO:BTC:USD
+                  symbol: BTC/USD
+                  name: Биткоин
+                  marketId: DEMOCRYPTO
+                  kind: CRYPTO
+                  currency: USD
+                quantity: '0.004'
+                costBasis: {amount: '22000.00', currency: RUB}
+                value: {amount: '24000.00', currency: RUB}
+                fxToBase: '100'
+              - instrument:
+                  id: DEMO:FICTIONAL:BLB
+                  symbol: BLB
+                  name: Билби (вымышленный фонд)
+                  marketId: DEMO
+                  kind: FUND
+                  currency: RUB
+                quantity: '4000'
+                costBasis: {amount: '60000.00', currency: RUB}
+                value: {amount: '65000.00', currency: RUB}
                 fxToBase: '1'
         '401':
           $ref: '#/components/responses/Error401'
@@ -1006,7 +1122,7 @@ paths:
                 timestamp: '2026-10-30T15:40:00Z'
                 source:
                   kind: SYNTHETIC
-                  name: Учебные данные ИнвестНавигатора
+                  name: Учебные данные Clarity
                   timestamp: '2026-10-30T15:40:00Z'
                   fetchedAt: '2026-10-30T15:40:00Z'
                   freshness: SNAPSHOT
@@ -1017,7 +1133,7 @@ paths:
                   instrumentId: MOEX:TQBR:SBER
                   source:
                     kind: SYNTHETIC
-                    name: Учебные данные ИнвестНавигатора
+                    name: Учебные данные Clarity
                     timestamp: '2026-10-30T15:40:00Z'
                     fetchedAt: '2026-10-30T15:40:00Z'
                     freshness: SNAPSHOT
@@ -1050,6 +1166,7 @@ paths:
       operationId: postChatMessage
       summary: Ответ на учебный вопрос
       description: UUID диалога и сообщения создаёт клиент. Контекст INSTRUMENT задаёт инструмент, PORTFOLIO задаёт портфель владельца.
+        Диапазон графика и дата завершённой сессии относятся к сообщению об инструменте. Сервер сверяет их с рыночными данными.
         Повтор того же запроса возвращает исходную пару сообщений.
       parameters:
       - name: conversationId
@@ -1066,9 +1183,14 @@ paths:
             schema:
               $ref: '#/components/schemas/ChatRequest'
             example:
-              id: 1d4832fd-6071-4696-9d17-06cb375ced6d
-              instrumentId: MOEX:TQBR:SBER
-              text: Почему изменилась цена SBER?
+              id: 8e112d9e-aac0-4d30-b70e-daa0ba360ac8
+              text: Что произошло с акциями Сбербанка сегодня? Объясни, что показывает график.
+              context:
+                kind: INSTRUMENT
+                instrumentId: MOEX:TQBR:SBER
+              mode: BEGINNER
+              chartRange: MONTH
+              sessionDate: '2026-10-30'
       responses:
         '201':
           description: Успешный ответ.
@@ -1081,47 +1203,56 @@ paths:
                 $ref: '#/components/schemas/ChatTurn'
               example:
                 user:
-                  id: 1d4832fd-6071-4696-9d17-06cb375ced6d
+                  id: 8e112d9e-aac0-4d30-b70e-daa0ba360ac8
                   role: USER
-                  text: Почему изменилась цена SBER?
+                  text: Что произошло с акциями Сбербанка сегодня? Объясни, что показывает график.
                   timestamp: '2026-10-30T15:40:00Z'
                 assistant:
-                  id: 75c867ac-18df-4892-8790-09e8e83d51dc
+                  id: 832e96d2-2f21-43ad-86bf-230e3da7b7cf
                   role: ASSISTANT
-                  text: 'В учебном сценарии SBER стоит 260,00 ₽: +2,10 % к предыдущему закрытию (254,65 ₽). Эти данные показывают
-                    движение цены. Для объяснения причин потребовались бы сведения о событиях компании и рынка. Это учебный
-                    пример.'
+                  text: 'На завершённой учебной сессии 30 октября SBER закрылся по 260,00 ₽, на 2,10 % выше предыдущего закрытия. Дневной диапазон — 253,20–262,40 ₽.'
                   timestamp: '2026-10-30T15:40:00Z'
                   source:
                     kind: SYNTHETIC
-                    name: Учебные данные ИнвестНавигатора
+                    name: Учебные данные Clarity
                     timestamp: '2026-10-30T15:40:00Z'
                     fetchedAt: '2026-10-30T15:40:00Z'
                     freshness: SNAPSHOT
                   mode: BEGINNER
                   evidence:
-                  - id: sber-quote
-                    kind: QUOTE
+                  - id: session
+                    kind: CANDLE
                     instrumentId: MOEX:TQBR:SBER
                     source:
                       kind: SYNTHETIC
-                      name: Учебные данные ИнвестНавигатора
+                      name: Учебные данные Clarity
                       timestamp: '2026-10-30T15:40:00Z'
                       fetchedAt: '2026-10-30T15:40:00Z'
                       freshness: SNAPSHOT
-                    period: PREVIOUS_CLOSE
+                    period: COMPLETED_DAILY_SESSION
                     asOf: '2026-10-30T15:40:00Z'
+                    from: '2026-10-30'
+                    through: '2026-10-30'
                     status: SNAPSHOT
                     label: DEMO
                     values:
-                      price: '260'
+                      lastClose: '260'
+                      previousClose: '254.65'
+                      closeToClosePercent: '2.10'
+                      low: '253.20'
+                      high: '262.40'
                       currency: RUB
+                  cards:
+                  - kind: QUOTE
+                    title: Завершённая сессия SBER
+                    body: 2026-10-30 · 260,00 ₽ · +2,10 %
+                    evidenceRefs: [session]
                   providerMode: DETERMINISTIC
                   providerStatus: DISABLED
                   status: COMPLETE
                   label: DEMO
                   evidenceRefs:
-                  - sber-quote
+                  - session
                   warnings:
                   - Учебный пример.
         '409':
@@ -1268,6 +1399,7 @@ components:
           - unavailable
           example: ok
     ExperienceMode:
+      description: Режим интерфейса и глубина учебных объяснений. BEGINNER отображается как Lite, PRO как Pro.
       type: string
       enum:
       - BEGINNER
@@ -1307,6 +1439,7 @@ components:
           $ref: '#/components/schemas/ExperienceMode'
         demo:
           type: boolean
+          description: true для демо; false для зарегистрированного учебного аккаунта.
           example: true
         baseCurrency:
           $ref: '#/components/schemas/Currency'
@@ -1362,7 +1495,7 @@ components:
           $ref: '#/components/schemas/SourceKind'
         name:
           type: string
-          example: Учебные данные ИнвестНавигатора
+          example: Учебные данные Clarity
         timestamp:
           type: string
           format: date-time
@@ -1454,6 +1587,18 @@ components:
           minLength: 12
           format: password
           example: example-password
+        firstName:
+          type: string
+          maxLength: 80
+          nullable: true
+        lastName:
+          type: string
+          maxLength: 80
+          nullable: true
+        ageBand:
+          type: string
+          maxLength: 24
+          nullable: true
     EmailRequest:
       type: object
       required:
@@ -1553,6 +1698,7 @@ components:
           nullable: true
         markets:
           type: array
+          description: Рынки, интересующие пользователя. Возможности источников перечислены в Market.capabilities.
           maxItems: 32
           uniqueItems: true
           items:
@@ -1572,6 +1718,16 @@ components:
           format: date-time
           description: UTC RFC 3339 timestamp.
           example: '2026-10-30T15:40:00Z'
+        experience:
+          $ref: '#/components/schemas/InvestorExperience'
+    InvestorExperience:
+      description: Самооценка опыта. Если поле отсутствует в запросе, ранее сохранённый выбор сохраняется.
+      type: string
+      enum:
+      - NONE
+      - UNDER_ONE_YEAR
+      - OVER_ONE_YEAR
+      example: UNDER_ONE_YEAR
     RiskAnswer:
       type: object
       required:
@@ -1592,9 +1748,11 @@ components:
       properties:
         questionnaireVersion:
           type: string
-          example: '1'
+          description: Версия 2 принимает один ответ risk_preference. Версия 1 принимает четыре ответа анкеты.
+          example: '2'
         answers:
           type: array
+          description: Для версии 2 допустимы optionId conservative, balanced или aggressive.
           items:
             $ref: '#/components/schemas/RiskAnswer'
     RiskProfile:
@@ -1604,6 +1762,7 @@ components:
       properties:
         level:
           type: string
+          description: Консервативный, умеренный или агрессивный учебный профиль.
           enum:
           - CONSERVATIVE
           - BALANCED
@@ -1794,11 +1953,11 @@ components:
         pricedPositions:
           type: integer
           minimum: 0
-          example: 4
+          example: 5
         totalPositions:
           type: integer
           minimum: 0
-          example: 4
+          example: 5
     PortfolioInsight:
       type: object
       required:
@@ -1813,6 +1972,8 @@ components:
           example: Акции составляют 62 % учебного портфеля.
     Overview:
       type: object
+      description: Дневное сравнение использует одинаковые открытые количества и сопоставимые текущие и предыдущие цены в базовой валюте.
+        Поля сравнения опускаются, если для открытых позиций нет сопоставимых цен.
       required:
       - openValue
       - costBasis
@@ -1846,6 +2007,18 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PortfolioInsight'
+        previousOpenValue:
+          $ref: '#/components/schemas/Money'
+        dailyGain:
+          $ref: '#/components/schemas/Money'
+        dailyPercent:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]+)?$
+          example: '1.59'
+        dailyBasis:
+          type: string
+          enum: [DEMO_REFERENCE]
+          description: Сопоставление с фиксированными исходными референсами учебного набора.
     Position:
       type: object
       required:
@@ -1877,6 +2050,14 @@ components:
         costBasisAvailable:
           type: boolean
           description: false означает, что для себестоимости использовано нулевое заполнение.
+        dailyGain:
+          $ref: '#/components/schemas/Money'
+        dailyPercent:
+          type: string
+          pattern: ^-?[0-9]+(\.[0-9]+)?$
+          example: '2.10'
+        dailyBasis:
+          $ref: '#/components/schemas/ChangePeriod'
     TradeSide:
       type: string
       enum:
@@ -2015,6 +2196,7 @@ components:
           example: '2026-10-30T15:40:00Z'
     ChatEvidence:
       type: object
+      description: Для NEWS и DIVIDEND в демо используются только учебные события с SYNTHETIC, SNAPSHOT и меткой DEMO.
       required:
       - id
       - kind
@@ -2033,6 +2215,8 @@ components:
           - QUOTE
           - CANDLE
           - PORTFOLIO
+          - NEWS
+          - DIVIDEND
           example: QUOTE
         instrumentId:
           type: string
@@ -2047,6 +2231,7 @@ components:
           - POINT_IN_TIME
           - PREVIOUS_CLOSE
           - ROLLING_24H
+          - COMPLETED_DAILY_SESSION
           - COMPLETED_DAILY_SESSIONS
           - PRICED_ALLOCATION
           - PRICED_POSITION_WEIGHTS
@@ -2064,9 +2249,11 @@ components:
         from:
           type: string
           format: date
+          description: Первая подтверждённая дата включительно. Для учебного события совпадает с датой события.
         through:
           type: string
           format: date
+          description: Последняя подтверждённая дата включительно. Для учебного события совпадает с датой события.
         values:
           type: object
           additionalProperties:
@@ -2074,6 +2261,23 @@ components:
           example:
             price: '260'
             currency: RUB
+      example:
+        id: demo-dividend
+        kind: DIVIDEND
+        instrumentId: MOEX:TQBR:SBER
+        source:
+          kind: SYNTHETIC
+          name: Учебные данные Clarity
+          timestamp: '2026-10-30T15:40:00Z'
+          freshness: SNAPSHOT
+        period: POINT_IN_TIME
+        asOf: '2026-10-30T15:40:00Z'
+        status: SNAPSHOT
+        label: DEMO
+        from: '2026-10-30'
+        through: '2026-10-30'
+        values:
+          title: Учебная запись о дивидендах
     ChatCard:
       type: object
       required:
@@ -2118,11 +2322,28 @@ components:
           type: string
           minLength: 1
           maxLength: 600
-          example: Почему изменилась цена SBER?
+          example: Что произошло с акциями Сбербанка сегодня? Объясни, что показывает график.
         context:
           $ref: '#/components/schemas/ChatContext'
         mode:
           $ref: '#/components/schemas/ExperienceMode'
+        chartRange:
+          $ref: '#/components/schemas/ChartRange'
+        sessionDate:
+          type: string
+          format: date
+          description: Дата последней завершённой торговой сессии на выбранном графике инструмента.
+          example: '2026-10-30'
+    ChartRange:
+      description: Выбранный диапазон графика инструмента для этого сообщения.
+      type: string
+      enum:
+      - DAY
+      - WEEK
+      - MONTH
+      - QUARTER
+      - YEAR
+      example: MONTH
     ChatMessage:
       type: object
       required:

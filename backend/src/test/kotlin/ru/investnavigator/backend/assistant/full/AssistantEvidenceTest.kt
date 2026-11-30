@@ -33,6 +33,52 @@ class AssistantEvidenceTest {
     }
 
     @Test
+    fun `selected SBER chart session and range use only completed evidence and the active mode`() {
+        val focus = AssistantMarketFocus(AssistantChartRange.WEEK, LocalDate.parse("2026-10-30"))
+        val lite = marketDraft(SBER, fixtureQuote(), fixtureCandles(), focus)
+        assertEquals(AssistantAnswerStatus.COMPLETE, lite.status)
+        assertEquals(listOf("session", "candles"), lite.sections.mapNotNull { it.evidence?.id })
+        val session = lite.sections.first()
+        val evidence = assertNotNull(session.evidence)
+        assertEquals("COMPLETED_DAILY_SESSION", evidence.period)
+        assertEquals("2026-10-30", evidence.through)
+        assertEquals("2026-10-30T15:40:00Z", evidence.asOf)
+        assertEquals("2026-10-29", evidence.values["previousSessionDate"])
+        assertEquals("254.65", evidence.values["previousClose"])
+        assertEquals("2.1", evidence.values["closeToClosePercent"])
+        assertEquals(listOf("session"), session.card?.evidenceRefs)
+        assertContains(session.text, "Цена закрытия — последняя цена")
+        assertContains(session.text, "253,20 ₽ — 262,40 ₽")
+        assertEquals("WEEK", lite.sections[1].evidence?.values?.get("chartRange"))
+        assertTrue(lite.questions.contains("Что такое дивиденд?"))
+        assertContains(lite.sections.last().text, "Подключённые новости недоступны")
+
+        val pro = marketDraft(SBER, null, fixtureCandles(), focus.copy(range = AssistantChartRange.DAY), AssistantMode.PRO)
+        assertEquals(listOf("session"), pro.sections.mapNotNull { it.evidence?.id })
+        assertContains(pro.sections.first().text, "Цена открытия — 255,10 ₽")
+    }
+
+    @Test
+    fun `missing selected session is not replaced and stale market evidence retains its time`() {
+        val series = fixtureCandles()
+        val incompleteDate = LocalDate.parse("2026-10-31")
+        val missing = marketDraft(SBER, fixtureQuote(), series, AssistantMarketFocus(AssistantChartRange.WEEK, incompleteDate))
+        assertEquals(AssistantAnswerStatus.DEGRADED, missing.status)
+        assertTrue(missing.sections.none { it.evidence != null })
+        assertContains(missing.warnings.single(), "2026-10-31")
+
+        val staleSource = demoSource.copy(kind = AssistantSourceKind.EXCHANGE, freshness = AssistantFreshness.STALE)
+        val missingQuote = fixtureQuote().copy(price = null, unavailableReason = AssistantQuoteUnavailableReason.PROVIDER_UNAVAILABLE)
+        val stale = marketDraft(SBER, missingQuote, series.copy(source = staleSource))
+        assertEquals(AssistantAnswerStatus.DEGRADED, stale.status)
+        val evidence = assertNotNull(stale.sections.first().evidence)
+        assertEquals("2026-10-30T15:40:00Z", evidence.asOf)
+        assertEquals(AssistantFreshness.STALE, evidence.status)
+        assertTrue(stale.warnings.any { "источник не ответил" in it.lowercase() })
+        assertTrue(stale.warnings.any { "устаревшие" in it })
+    }
+
+    @Test
     fun `rolling changes use their actual period and mismatched inputs are discarded`() {
         val rolling = fixtureQuote().copy(changePeriod = AssistantChangePeriod.ROLLING_24H)
         val draft = marketDraft(SBER, rolling, null)
@@ -96,7 +142,14 @@ class AssistantEvidenceTest {
         assertEquals(AssistantIntent.PORTFOLIO, plan("Какая концентрация портфеля?", instrument).intent)
         assertEquals(AssistantIntent.DEFINITION, plan("Что такое волатильность?", instrument).intent)
         assertEquals(AssistantIntent.GENERAL, plan("Как работает банковский вклад?", portfolio).intent)
-        assertContains(assertNotNull(plan("Есть гарантированная доходность?", portfolio).warning), "не гарантирована")
+        val guarantee = plan("Есть гарантированная доходность?", portfolio)
+        assertEquals(AssistantIntent.RISK_GUIDANCE, guarantee.intent)
+        assertContains(assertNotNull(guarantee.warning), "не гарантирована")
+        assertEquals(AssistantIntent.DEFINITION, plan("Что означает цена закрытия?", instrument).intent)
+        assertEquals(AssistantIntent.CLARIFY, plan("Что с привилегированными акциями Сбербанка?", instrument).intent)
+        val contextual = plan("Что произошло с акциями Сбербанка сегодня? Объясни, что показывает график.", instrument)
+        assertEquals(SBER, contextual.instrumentId)
+        assertNotNull(contextual.marketFocus)
     }
 }
 
@@ -125,7 +178,7 @@ internal fun fixtureCandles() = AssistantCandleSeries(
         AssistantCandle(Instant.parse("2026-10-29T15:40:00Z"), LocalDate.parse("2026-10-29"),
             dec("251.30"), dec("256.75"), dec("254.65"), true),
         AssistantCandle(demoSource.timestamp, LocalDate.parse("2026-10-30"),
-            dec("253.20"), dec("262.40"), dec("260"), true),
+            dec("253.20"), dec("262.40"), dec("260"), true, open = dec("255.10")),
         AssistantCandle(demoSource.timestamp, LocalDate.parse("2026-10-31"),
             dec("100"), dec("1000"), dec("1000"), false),
     ),

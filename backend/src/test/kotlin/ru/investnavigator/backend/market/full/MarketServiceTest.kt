@@ -21,19 +21,21 @@ class MarketServiceTest {
     @Test
     fun marketPreferencesAndIdsAreIndependentOfProviderAvailability() {
         val transport = FixtureHttp { error("Catalog and disabled providers should have no network dependency") }
-        val service = service(transport, MarketConfig(krakenEnabled = false, bankOfRussiaEnabled = false))
+        val service = service(transport, MarketConfig())
         val markets = service.markets(demo = false)
 
         assertEquals(listOf("MOEX", "KRAKEN"), markets.map { it.id })
         assertTrue(markets.all { market ->
             market.capabilities?.let { !it.quotes && !it.candles } == true
         })
-        assertEquals(listOf(SBER, "MOEX:TQBR:LKOH", BTC, ETH), service.instruments(false).map { it.id })
+        assertEquals(listOf(SBER, "MOEX:TQBR:LKOH", "MOEX:TQBR:VTBR", BTC, ETH), service.instruments(false).map { it.id })
         assertEquals("BTC/USD", service.instrument(false, BTC)?.symbol)
         assertNull(service.instrument(false, "DEMOCRYPTO:BTC:USD"))
+        assertNull(service.instrument(false, "DEMO:FICTIONAL:BLB"))
         assertNull(service.quote(false, "MOEX:TQTF:DEMOFUND"))
         assertNull(service.quote(false, "SBER"))
         assertNull(service.quantityIncrement(false, SBER))
+        assertNull(service.fx(false, "USD", "RUB", LocalDate.parse("2026-11-29")))
 
         for (id in listOf(SBER, BTC)) {
             val quote = assertNotNull(service.quote(false, id))
@@ -158,7 +160,7 @@ class MarketServiceTest {
                 else -> error("Unexpected endpoint")
             }
         }
-        val service = service(transport, MarketConfig(candleLimit = 3))
+        val service = service(transport, MarketConfig(krakenEnabled = true, candleLimit = 3))
         val series = assertNotNull(service.candles(false, BTC, DAY))
         assertEquals(listOf("2026-11-26", "2026-11-28", "2026-11-29"), series.candles.map { it.sessionDate.toString() })
         assertTrue(series.candles.take(2).all { it.complete == true })
@@ -270,7 +272,7 @@ class MarketServiceTest {
 
     private fun service(
         transport: MarketHttp,
-        config: MarketConfig = MarketConfig(),
+        config: MarketConfig = MarketConfig(krakenEnabled = true, bankOfRussiaEnabled = true),
         clock: Clock = Clock.fixed(testTime, ZoneOffset.UTC)
     ) = MarketService(noDemoDatabase(), config, clock, transport)
 

@@ -4,6 +4,7 @@ import com.google.gson.JsonObject
 import com.google.gson.reflect.TypeToken
 import io.ktor.http.HttpStatusCode
 import ru.investnavigator.api.models.Allocation
+import ru.investnavigator.api.models.ChangePeriod
 import ru.investnavigator.api.models.DataSource as MarketSource
 import ru.investnavigator.api.models.FreshnessStatus
 import ru.investnavigator.api.models.FxEvidence
@@ -14,6 +15,7 @@ import ru.investnavigator.api.models.Overview
 import ru.investnavigator.api.models.PortfolioCoverage
 import ru.investnavigator.api.models.PortfolioInsight
 import ru.investnavigator.api.models.Position
+import ru.investnavigator.api.models.SourceKind
 import ru.investnavigator.api.models.TradeSide
 import ru.investnavigator.api.models.Transaction
 import ru.investnavigator.api.models.TransactionRequest
@@ -67,7 +69,7 @@ internal class PortfolioStore(
                     jsonb_build_object('RUB', jsonb_build_object(
                         'fromCurrency', i.currency, 'toCurrency', 'RUB', 'rate', i.fx_to_rub::text,
                         'source', jsonb_build_object(
-                            'kind', 'SYNTHETIC', 'name', 'Учебные курсы ИнвестНавигатора',
+                            'kind', 'SYNTHETIC', 'name', 'Учебные курсы Clarity',
                             'timestamp', to_char(seed.acquired_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
                             'freshness', 'SNAPSHOT'
                         )
@@ -162,6 +164,10 @@ internal class PortfolioStore(
         val coveredCost = comparable.sumOf { requireNotNull(it.cost) }
         val marketValue = priced.sumOf { requireNotNull(it.value) }
         val gain = comparable.sumOf { requireNotNull(it.value) } - coveredCost
+        // Use the same holdings at both marks so purchases and sales do not count as market movement.
+        val daily = if (positions.isNotEmpty() && positions.all { it.reference != null }) {
+            MarketMovement(marketValue, positions.sumOf { requireNotNull(it.reference).value })
+        } else null
         val allocation = if (marketValue.signum() == 0) emptyList() else priced
             .groupBy { it.holding.instrument.kind }
             .map { (kind, group) -> Allocation(kind, percent(group.sumOf { requireNotNull(it.value) }, marketValue)) }
@@ -184,9 +190,19 @@ internal class PortfolioStore(
                 .minWith(compareBy({ -freshnessSeverity(it.freshness) }, { it.timestamp }))
         }
         val overview = Overview(
-            marketValue.money(base), knownCost.money(base), gain.money(base), percent(gain, coveredCost),
-            projection.realized.money(base), allocation, source,
-            PortfolioCoverage(priced.size, positions.size), insights,
+            openValue = marketValue.money(base),
+            costBasis = knownCost.money(base),
+            unrealizedGain = gain.money(base),
+            unrealizedPercent = percent(gain, coveredCost),
+            realizedGain = projection.realized.money(base),
+            allocation = allocation,
+            source = source,
+            coverage = PortfolioCoverage(priced.size, positions.size),
+            insights = insights,
+            previousOpenValue = daily?.previous?.money(base),
+            dailyGain = daily?.gain?.money(base),
+            dailyPercent = daily?.let { percent(it.gain, it.previous) },
+            dailyBasis = daily?.let { Overview.DailyBasis.DEMO_REFERENCE },
         )
         return PortfolioValuation(
             overview,
@@ -209,21 +225,32 @@ internal class PortfolioStore(
     private fun positions(syntheticDataset: Boolean, base: String, projection: LedgerProjection): List<MarkedPosition> =
         projection.holdings.values.filter { it.quantity.signum() > 0 }.map { holding ->
             val quote = market.quote(syntheticDataset, holding.instrument.id)
-            val price = quote?.price?.takeIf {
-                it.currency == holding.instrument.currency && quote.instrumentId == holding.instrument.id
-            }?.amount?.toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
+            val price = quote?.price?.takeIf { quote.instrumentId == holding.instrument.id }
+                ?.positiveAmountIn(holding.instrument.currency)
             val quoteDate = quote?.source?.timestamp?.atZoneSameInstant(UTC)?.toLocalDate()
             val conversion = if (price != null && quoteDate != null) {
                 projection.lookup(holding.instrument.currency, base, quoteDate)
             } else null
             val value = if (price != null) conversion?.apply(holding.quantity.multiply(price)) else null
+            val period = quote?.changePeriod
+            val reference = if (syntheticDataset && value != null && quoteDate != null &&
+                quote?.source?.kind == SourceKind.SYNTHETIC && period != null
+            ) {
+                // Every reference in the fixed demo snapshot is dated one day before the mark.
+                val previousPrice = quote.previousClose?.positiveAmountIn(holding.instrument.currency)
+                previousPrice?.let {
+                    projection.lookup(holding.instrument.currency, base, quoteDate.minusDays(1))
+                        ?.apply(holding.quantity.multiply(it))
+                        ?.let { ReferenceMark(it, period) }
+                }
+            } else null
             val status = when {
                 price == null -> ValuationStatus.MISSING_QUOTE
                 conversion == null -> ValuationStatus.MISSING_VALUATION_FX
                 holding.cost == null -> ValuationStatus.MISSING_HISTORICAL_FX
                 else -> ValuationStatus.PRICED
             }
-            MarkedPosition(holding, holding.cost, value, conversion, status, quote?.source)
+            MarkedPosition(holding, holding.cost, value, reference, conversion, status, quote?.source)
         }
 
     private fun readSnapshot(ownerId: UUID): Pair<String, List<LedgerEntry>> = dataSource.transaction { db ->
@@ -299,11 +326,17 @@ internal class PortfolioStore(
         fun fingerprint(request: TransactionRequest): String = HexFormat.of().formatHex(
             MessageDigest.getInstance("SHA-256").digest(accountJson.toJson(request).toByteArray(Charsets.UTF_8)),
         )
-
-        fun percent(amount: BigDecimal, total: BigDecimal): String =
-            if (total.signum() == 0) "0.00" else amount.movePointRight(2).divide(total, 2, RoundingMode.HALF_EVEN).toPlainString()
     }
 }
+
+private fun percent(amount: BigDecimal, total: BigDecimal): String =
+    if (total.signum() == 0) "0.00" else amount.movePointRight(2).divide(total, 2, RoundingMode.HALF_EVEN).toPlainString()
+
+private class MarketMovement(current: BigDecimal, val previous: BigDecimal) {
+    val gain: BigDecimal = current - previous
+}
+
+private data class ReferenceMark(val value: BigDecimal, val basis: ChangePeriod)
 
 private enum class ValuationStatus { PRICED, MISSING_QUOTE, MISSING_VALUATION_FX, MISSING_HISTORICAL_FX }
 
@@ -311,6 +344,7 @@ private class MarkedPosition(
     val holding: Holding,
     val cost: BigDecimal?,
     val value: BigDecimal?,
+    val reference: ReferenceMark?,
     private val conversion: Conversion?,
     val status: ValuationStatus,
     quoteSource: MarketSource?,
@@ -318,15 +352,27 @@ private class MarkedPosition(
     val sources = listOfNotNull(quoteSource, conversion?.evidence?.source)
 
     fun wire(base: String): JsonObject {
+        val daily = if (value != null && reference != null) MarketMovement(value, reference.value) else null
         val position = Position(
-            holding.instrument, holding.quantity.decimal(), (cost ?: BigDecimal.ZERO).money(base),
-            (value ?: BigDecimal.ZERO).money(base), conversion?.rate?.decimal() ?: "0", conversion?.evidence,
+            instrument = holding.instrument,
+            quantity = holding.quantity.decimal(),
+            costBasis = (cost ?: BigDecimal.ZERO).money(base),
+            value = (value ?: BigDecimal.ZERO).money(base),
+            fxToBase = conversion?.rate?.decimal() ?: "0",
+            fxEvidence = conversion?.evidence,
+            dailyGain = daily?.gain?.money(base),
+            dailyPercent = daily?.let { percent(it.gain, it.previous) },
+            dailyBasis = reference?.basis,
         )
         return accountJson.toJsonTree(position).asJsonObject.apply {
             if (status != ValuationStatus.PRICED) addProperty("valuationStatus", status.name)
             if (cost == null) addProperty("costBasisAvailable", false)
         }
     }
+}
+
+private fun Money.positiveAmountIn(currency: String): BigDecimal? = amount.toBigDecimalOrNull()?.takeIf {
+    this.currency == currency && it.signum() > 0
 }
 
 private fun freshnessSeverity(freshness: FreshnessStatus?): Int = when (freshness) {

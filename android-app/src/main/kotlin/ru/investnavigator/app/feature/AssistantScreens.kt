@@ -1,15 +1,25 @@
 package ru.investnavigator.app.feature
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import java.time.LocalDate
 import java.util.UUID
 import ru.investnavigator.app.R
 
@@ -59,7 +69,8 @@ private fun ContextTitle(context: ChatContext?): String =
 @Composable
 internal fun ConversationScreen(
     id: UUID, state: FeatureState, model: FeatureViewModel, back: () -> Unit,
-    instrument: (String) -> Unit, portfolio: () -> Unit,
+    instrument: (String) -> Unit, returnToInstrument: (() -> Unit)? = null,
+    chartRange: ChartRange? = null, sessionDate: LocalDate? = null, portfolio: () -> Unit,
 ) {
     LaunchedEffect(id) {
         model.conversations()
@@ -68,48 +79,187 @@ internal fun ConversationScreen(
     val conversation = state.conversations.value?.firstOrNull { it.id == id }
     val pending = state.pendingMessage?.takeIf { it.conversationId == id }
     val context = conversation?.context ?: pending?.request?.context
-    var editedDraft by rememberSaveable(id.toString()) { mutableStateOf<String?>(null) }
-    val focus = LocalFocusManager.current
+    val target = context?.instrumentId
     val result = state.messages[id] ?: ResultState()
-    val initialQuestion = if (context?.instrumentId == "MOEX:TQBR:SBER" && result.value?.isEmpty() == true) {
-        stringResource(R.string.feature_sber_question)
-    } else ""
-    val text = editedDraft ?: initialQuestion
-    Column(Modifier.fillMaxSize().imePadding()) {
+    val history = result.value.orEmpty()
+    val initialQuestion = when (target) {
+        claritySberId -> stringResource(R.string.clarity_screen_sber_question)
+        else -> null
+    }
+    val hasEmptyHistory = result.value?.isEmpty() == true
+    var initialAttempted by rememberSaveable(id.toString()) { mutableStateOf(false) }
+    var draft by rememberSaveable(id.toString()) { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+
+    fun send(text: String, initial: Boolean = false) {
+        val requestId = if (initial) UUID.nameUUIDFromBytes("clarity/contextual/$id".toByteArray(Charsets.UTF_8))
+        else null
+        model.send(id, text, context, requestId = requestId, chartRange = chartRange, sessionDate = sessionDate) {
+            if (draft == text) draft = ""
+        }
+    }
+
+    val canAutoSend = initialQuestion != null && hasEmptyHistory &&
+        !result.loading && result.error == null && state.pendingMessage == null && !state.busy
+    LaunchedEffect(id, canAutoSend) {
+        if (canAutoSend && initialQuestion != null && !initialAttempted) {
+            initialAttempted = true
+            send(initialQuestion, initial = true)
+        }
+    }
+
+    val retryInitial = initialQuestion != null && hasEmptyHistory && initialAttempted
+    val inFlightText = pending?.request?.text ?: initialQuestion?.takeIf { hasEmptyHistory }
+    val displayPending = inFlightText?.takeUnless { text ->
+        pending != null && history.any { it.role == ChatMessage.Role.USER && it.id == pending.request.id && it.text == text }
+    }
+    val blockedByOther = state.pendingMessage != null && pending == null
+    val canCompose = result.value != null && result.error == null && !state.busy && !blockedByOther &&
+        pending == null && !retryInitial && (initialQuestion == null || !hasEmptyHistory)
+    val followups = history.lastOrNull { it.role == ChatMessage.Role.ASSISTANT }?.questions.orEmpty()
+    val fallbackQuestions = if (target == claritySberId) {
+        listOf(
+            stringResource(R.string.clarity_screen_chat_followup_move),
+            stringResource(R.string.clarity_screen_chat_followup_range),
+            stringResource(R.string.clarity_screen_chat_followup_dividends),
+        )
+    } else if (context?.kind == ChatContext.Kind.PORTFOLIO) {
+        listOf(stringResource(R.string.clarity_screen_chat_followup_portfolio))
+    } else emptyList()
+
+    Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         FeatureColumn(R.string.feature_assistant, "conversation_screen", back, Modifier.weight(1f)) {
-            Text(ContextTitle(context), style = MaterialTheme.typography.titleLarge)
+            if (target != null) {
+                val symbol = target.substringAfterLast(':')
+                val venue = target.substringBefore(':')
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        Modifier.testTag("chat_context"),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ) {
+                        Text(
+                            stringResource(R.string.clarity_screen_chat_context, symbol, venue),
+                            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                    TextButton(
+                        onClick = returnToInstrument ?: { instrument(target) },
+                        modifier = Modifier.testTag("chat_back_instrument").weight(1f),
+                    ) {
+                        Text(stringResource(R.string.clarity_screen_back_to_symbol, symbol), textAlign = TextAlign.End)
+                    }
+                }
+            } else {
+                Text(ContextTitle(context), style = MaterialTheme.typography.titleLarge)
+            }
             ResultBlock(result, { model.messages(id, true) }) { messages ->
-                if (messages.isEmpty()) Text(stringResource(R.string.feature_first_message))
+                if (messages.isEmpty() && displayPending == null) Text(stringResource(R.string.feature_first_message))
                 messages.sortedBy { it.timestamp }.forEach { message ->
-                    key(message.id) {
-                        MessageCard(message, context, instrument, portfolio)
+                    key(message.id) { MessageCard(message, context, instrument, portfolio) }
+                }
+            }
+            if (displayPending != null) {
+                ChatBubble(fromUser = true) {
+                    Text(stringResource(R.string.feature_chat_user), style = MaterialTheme.typography.labelLarge)
+                    Text(displayPending, Modifier.testTag("chat_pending_question"))
+                }
+            }
+            if (state.busy && displayPending != null) {
+                Text(
+                    stringResource(R.string.clarity_screen_chat_waiting),
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                LoadingMark()
+            }
+            if (canCompose) {
+                (followups.ifEmpty { fallbackQuestions }).distinct().take(3).forEachIndexed { index, question ->
+                    OutlinedButton(
+                        onClick = {
+                            focus.clearFocus()
+                            send(question)
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("chat_followup_$index"),
+                    ) {
+                        Text(question)
                     }
                 }
             }
         }
-        Surface(tonalElevation = 2.dp) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                ActionStatus(state)
-                if (pending != null) {
-                    Text(stringResource(R.string.feature_pending_message))
-                    Text(pending.request.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    FeatureButton(R.string.feature_retry, "chat_retry", !state.busy) {
+
+        HorizontalDivider()
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            Column(
+                Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                ErrorLine(state.error)
+                if (!state.busy && (pending != null || retryInitial)) {
+                    Text(stringResource(R.string.feature_pending_message), style = MaterialTheme.typography.bodySmall)
+                    FeatureButton(R.string.feature_retry, "chat_retry") {
                         focus.clearFocus()
-                        model.send(id, pending.request.text, context) { editedDraft = "" }
+                        val text = pending?.request?.text ?: initialQuestion.orEmpty()
+                        if (text.isNotBlank()) send(text, initial = retryInitial)
                     }
                 } else {
-                    val enabled = !state.busy && state.pendingMessage == null && result.error == null
-                    if (state.pendingMessage != null) Text(stringResource(R.string.feature_pending_elsewhere))
-                    FeatureField(text, { editedDraft = it.take(600) }, R.string.feature_message, "chat_message",
-                        enabled = enabled, multiline = true)
-                    FeatureButton(R.string.feature_send, "chat_send", enabled && text.isNotBlank()) {
-                        focus.clearFocus()
-                        model.send(id, text, context) { editedDraft = "" }
+                    if (blockedByOther) Text(
+                        stringResource(R.string.feature_pending_elsewhere),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = draft,
+                            onValueChange = { draft = it.take(600) },
+                            modifier = Modifier.weight(1f).testTag("chat_message"),
+                            enabled = canCompose,
+                            shape = RoundedCornerShape(16.dp),
+                            label = { Text(stringResource(R.string.feature_message)) },
+                            minLines = 1,
+                            maxLines = 3,
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        )
+                        FilledIconButton(
+                            onClick = {
+                                focus.clearFocus()
+                                send(draft)
+                            },
+                            enabled = canCompose && draft.isNotBlank(),
+                            modifier = Modifier.size(48.dp).testTag("chat_send"),
+                        ) {
+                            val description = stringResource(R.string.feature_send)
+                            Text("↑", Modifier.clearAndSetSemantics { contentDescription = description },
+                                style = MaterialTheme.typography.titleLarge)
+                        }
                     }
                 }
+                Text(
+                    stringResource(R.string.clarity_screen_chat_disclosure),
+                    Modifier.testTag("chat_disclosure"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun ChatBubble(fromUser: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = if (fromUser) colors.primaryContainer else colors.surface,
+        contentColor = if (fromUser) colors.onPrimaryContainer else colors.onSurface,
+        border = if (fromUser) null else CardDefaults.outlinedCardBorder(),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }
 
@@ -117,7 +267,7 @@ internal fun ConversationScreen(
 private fun MessageCard(
     message: ChatMessage, context: ChatContext?, instrument: (String) -> Unit, portfolio: () -> Unit,
 ) {
-    FeatureCard {
+    ChatBubble(fromUser = message.role == ChatMessage.Role.USER) {
         Text(stringResource(if (message.role == ChatMessage.Role.USER) R.string.feature_chat_user else R.string.feature_assistant),
             style = MaterialTheme.typography.labelLarge)
         Text(message.answerText ?: message.text, Modifier.testTag("message_${message.id}"))
@@ -134,7 +284,7 @@ private fun MessageCard(
                     when {
                         card.kind == ChatCard.Kind.PORTFOLIO ->
                             TextButton(onClick = portfolio) { Text(stringResource(R.string.feature_open_portfolio)) }
-                        target != null && (card.kind == ChatCard.Kind.QUOTE || references.isNotEmpty()) ->
+                        target != null ->
                             TextButton(onClick = { instrument(target) }) { Text(stringResource(R.string.feature_open_instrument)) }
                     }
                 }
@@ -145,9 +295,12 @@ private fun MessageCard(
                 ChatEvidence.Kind.QUOTE -> R.string.feature_evidence_quote
                 ChatEvidence.Kind.CANDLE -> R.string.feature_evidence_chart
                 ChatEvidence.Kind.PORTFOLIO -> R.string.feature_evidence_portfolio
+                ChatEvidence.Kind.DIVIDEND -> R.string.clarity_screen_dividend
+                ChatEvidence.Kind.NEWS -> R.string.clarity_screen_news_issuer
             }
             Column(Modifier.testTag("chat_evidence_${entry.id}")) {
                 Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
+                entry.values?.get("title")?.let { Text(it) }
                 SourceLine(entry.source)
                 Text(stringResource(evidencePeriod(entry.period)), style = MaterialTheme.typography.bodySmall)
                 if (entry.from != null && entry.through != null) {
@@ -164,7 +317,6 @@ private fun MessageCard(
                 }
             }
         }
-        message.questions.orEmpty().forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
         Text(dateText(message.timestamp), style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -173,6 +325,7 @@ private fun evidencePeriod(period: ChatEvidence.Period) = when (period) {
     ChatEvidence.Period.POINT_IN_TIME -> R.string.feature_evidence_point
     ChatEvidence.Period.PREVIOUS_CLOSE -> R.string.feature_evidence_previous
     ChatEvidence.Period.ROLLING_24H -> R.string.feature_evidence_rolling
+    ChatEvidence.Period.COMPLETED_DAILY_SESSION -> R.string.clarity_screen_evidence_session
     ChatEvidence.Period.COMPLETED_DAILY_SESSIONS -> R.string.feature_evidence_daily
     ChatEvidence.Period.PRICED_ALLOCATION -> R.string.feature_evidence_allocation
     ChatEvidence.Period.PRICED_POSITION_WEIGHTS -> R.string.feature_evidence_weights

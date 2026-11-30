@@ -124,6 +124,7 @@ class AssistantJdbcStore(
                 request.text == rows.getString("question").trim() &&
                     request.context?.kind != AssistantContextKind.PORTFOLIO &&
                     expectedInstrument == rows.getString("legacy_instrument_id") &&
+                    request.chartRange == null && request.sessionDate == null &&
                     (request.mode == null || request.mode == savedMode)
             }
             if (!matches) assistantConflict()
@@ -207,7 +208,18 @@ class AssistantJdbcStore(
     private fun ResultSet.instant(column: String): Instant = getTimestamp(column).toInstant()
 
     private fun fingerprint(request: AssistantMessageRequest): ByteArray {
-        val parts = listOf(request.text, request.instrumentId, request.context?.kind?.name, request.context?.instrumentId, request.mode?.name)
+        val parts = buildList {
+            add(request.text)
+            add(request.instrumentId)
+            add(request.context?.kind?.name)
+            add(request.context?.instrumentId)
+            add(request.mode?.name)
+            // Preserve the hash for requests accepted before chart context was added.
+            if (request.chartRange != null || request.sessionDate != null) {
+                add(request.chartRange?.name)
+                add(request.sessionDate?.toString())
+            }
+        }
         return MessageDigest.getInstance("SHA-256").digest(gson.toJson(parts).toByteArray(UTF_8))
     }
 

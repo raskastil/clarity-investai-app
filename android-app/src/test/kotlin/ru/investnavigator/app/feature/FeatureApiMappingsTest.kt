@@ -119,7 +119,7 @@ class FeatureApiMappingsTest {
         assertEquals(ChatMessage(requestId, ChatMessage.Role.ASSISTANT, "Сводка", at,
             source = source,
             evidence = listOf(ChatEvidence(evidence.id, ChatEvidence.Kind.CANDLE, source,
-                ChatEvidence.Period.COMPLETED_DAILY_SESSIONS, instrumentId, from, sessionDate)),
+                ChatEvidence.Period.COMPLETED_DAILY_SESSIONS, instrumentId, from, sessionDate, evidence.propertyValues)),
             cards = listOf(ChatCard(ChatCard.Kind.QUOTE, "Котировка", "260,50 ₽", listOf(evidence.id))),
             warnings = listOf("Учебные данные"), answerText = "История SBER", questions = listOf("Что изменилось?")),
             response.toPresentation())

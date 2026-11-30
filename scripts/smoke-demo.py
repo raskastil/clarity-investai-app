@@ -11,10 +11,28 @@ from uuid import UUID, uuid4
 
 
 BASE = os.environ.get("INVEST_SMOKE_URL", "http://127.0.0.1:8080").rstrip("/")
+FIXTURE = os.environ.get("INVEST_SMOKE_FIXTURE", "clarity")
 CONTRACT = Path(__file__).resolve().parents[1] / "openapi" / "openapi.yaml"
 SBER = "MOEX:TQBR:SBER"
 AS_OF = "2026-10-30T15:40:00Z"
+SESSION_DATE = "2026-10-30"
+QUESTION = "Что произошло с акциями Сбербанка сегодня? Объясни, что показывает график."
 REQUEST_ID = str(uuid4())
+POSITIONS = {
+    "baseline": {
+        SBER: ("120", "28800.00", "31200.00"),
+        "MOEX:TQBR:LKOH": ("20", "107200.00", "122300.00"),
+        "MOEX:TQTF:DEMOFUND": ("4000", "60000.00", "65000.00"),
+        "DEMOCRYPTO:BTC:USD": ("0.005", "28000.00", "30000.00"),
+    },
+    "clarity": {
+        SBER: ("120", "28800.00", "31200.00"),
+        "MOEX:TQBR:VTBR": ("1000", "107200.00", "122300.00"),
+        "DEMO:FICTIONAL:BLB": ("4000", "60000.00", "65000.00"),
+        "DEMOCRYPTO:BTC:USD": ("0.004", "22000.00", "24000.00"),
+        "DEMOCRYPTO:ETH:USD": ("0.02", "6000.00", "6000.00"),
+    },
+}
 
 
 def request(path, *, method="GET", payload=None, token=None, status=200, raw=False):
@@ -42,6 +60,11 @@ def request(path, *, method="GET", payload=None, token=None, status=200, raw=Fal
 
 
 def main():
+    if FIXTURE not in POSITIONS:
+        raise SystemExit("INVEST_SMOKE_FIXTURE must be clarity or baseline")
+    clarity = FIXTURE == "clarity"
+    expected = POSITIONS[FIXTURE]
+    count = len(expected)
     assert request("/health/live") == {"status": "ok"}
     assert request("/health/ready") == {"status": "ok"}
     assert request("/openapi.yaml", raw=True) == CONTRACT.read_bytes()
@@ -61,6 +84,19 @@ def main():
     assert beginner != pro and sessions[0]["profile"]["id"] != sessions[1]["profile"]["id"]
     assert request("/v1/me", token=beginner) == sessions[0]["profile"]
     assert request("/v1/me", token=pro)["mode"] == "PRO"
+    if clarity:
+        onboarding = "/v1/me/onboarding"
+        risk = "/v1/me/risk-profile"
+        assert request(risk, token=beginner, status=404)
+        selected = {"mode": "BEGINNER", "experience": "OVER_ONE_YEAR"}
+        assert request(onboarding, method="PUT", token=beginner, payload=selected)["experience"] == selected["experience"]
+        answers = {"questionnaireVersion": "2", "answers": [{"questionId": "risk_preference", "optionId": "balanced"}]}
+        assessment = request(risk, method="PUT", token=beginner, payload=answers)
+        assert (assessment["level"], assessment["questionnaireVersion"]) == ("BALANCED", "2")
+        interests = ["MOEX", "SPB", "CRYPTO"]
+        settings = {"baseCurrency": "RUB", "theme": "SYSTEM", "markets": interests}
+        preferences = request("/v1/me", method="PATCH", token=beginner, payload=settings)["preferences"]
+        assert preferences["markets"] == interests
 
     overview = request("/v1/portfolio/overview", token=beginner)
     for key, amount in {
@@ -72,17 +108,15 @@ def main():
     assert {item["kind"]: str(round(Decimal(item["percent"]))) for item in overview["allocation"]} == {
         "STOCK": "62", "FUND": "26", "CRYPTO": "12"
     }
-    assert overview["coverage"] == {"pricedPositions": 4, "totalPositions": 4}
+    assert overview["coverage"] == {"pricedPositions": count, "totalPositions": count}
+    if clarity:
+        assert overview["previousOpenValue"] == {"amount": "244600.00", "currency": "RUB"}
+        assert overview["dailyGain"] == {"amount": "3900.00", "currency": "RUB"}
+        assert overview["dailyPercent"] == "1.59" and overview["dailyBasis"] == "DEMO_REFERENCE"
     source = overview["source"]
     assert (source["kind"], source["timestamp"], source["freshness"]) == ("SYNTHETIC", AS_OF, "SNAPSHOT")
 
     positions = request("/v1/portfolio/positions", token=beginner)
-    expected = {
-        SBER: ("120", "28800.00", "31200.00"),
-        "MOEX:TQBR:LKOH": ("20", "107200.00", "122300.00"),
-        "MOEX:TQTF:DEMOFUND": ("4000", "60000.00", "65000.00"),
-        "DEMOCRYPTO:BTC:USD": ("0.005", "28000.00", "30000.00")
-    }
     assert {
         item["instrument"]["id"]: (Decimal(item["quantity"]), Decimal(item["costBasis"]["amount"]),
                                    Decimal(item["value"]["amount"]))
@@ -91,24 +125,12 @@ def main():
     btc = next(item for item in positions if item["instrument"]["symbol"] == "BTC/USD")
     assert btc["fxEvidence"] == {"fromCurrency": "USD", "toCurrency": "RUB", "rate": "100", "source": source}
     transactions = request("/v1/portfolio/transactions", token=beginner)
-    assert len(transactions) == 4 and all(item["side"] == "BUY" for item in transactions)
-    ledger = "/v1/portfolio/transactions"
-    trade = {"id": str(uuid4()), "instrumentId": SBER, "side": "SELL", "quantity": "20",
-             "unitPrice": {"amount": "260", "currency": "RUB"}, "fee": {"amount": "0", "currency": "RUB"}}
-    sale = request(ledger, method="POST", token=beginner, payload=trade, status=201)
-    assert Decimal(sale["realizedGain"]["amount"]) == 400
-    assert request(ledger, method="POST", token=beginner, payload=trade, status=201) == sale
-    assert request(ledger, method="POST", token=beginner, payload={**trade, "quantity": "30"}, status=409)
-    after_sale = request("/v1/portfolio/overview", token=beginner)
-    assert Decimal(after_sale["openValue"]["amount"]) == 243300
-    assert next(item for item in request("/v1/portfolio/positions", token=beginner)
-                if item["instrument"]["id"] == SBER)["quantity"] == "100"
-    assert request("/v1/portfolio/overview", token=pro) == overview
-    buy = {**trade, "id": str(uuid4()), "side": "BUY", "quantity": "10"}
-    request(ledger, method="POST", token=beginner, payload=buy, status=201)
-    assert Decimal(request("/v1/portfolio/overview", token=beginner)["openValue"]["amount"]) == 245900
-    assert len(request("/v1/markets", token=beginner)) == 2
-    assert len(request("/v1/instruments", token=beginner)) == 4
+    assert len(transactions) == count and all(item["side"] == "BUY" for item in transactions)
+    markets = {item["id"]: item["capabilities"] for item in request("/v1/markets", token=beginner)}
+    assert markets["MOEX"] == {"quotes": True, "candles": True, "fx": False}
+    assert markets["DEMOCRYPTO"]["fx"]
+    catalog = {item["id"] for item in request("/v1/instruments", token=beginner)}
+    assert catalog == set(POSITIONS["baseline"]) | set(expected)
     path = f"/v1/instruments/{SBER}"
     instrument = request(path, token=beginner)
     assert instrument["name"] == "Сбербанк" and Decimal(instrument["quantityIncrement"]) == 10
@@ -116,6 +138,14 @@ def main():
     assert Decimal(quote["price"]["amount"]) == 260 and quote["price"]["currency"] == "RUB"
     assert quote["previousClose"] == {"amount": "254.65", "currency": "RUB"}
     assert quote["changePercent"] == "2.10" and quote["source"] == source
+    if clarity:
+        previous_closes = {
+            "MOEX:TQBR:VTBR": "120", "DEMO:FICTIONAL:BLB": "16.10",
+            "DEMOCRYPTO:BTC:USD": "59000", "DEMOCRYPTO:ETH:USD": "3021",
+        }
+        for instrument_id, previous in previous_closes.items():
+            observed = request(f"/v1/instruments/{instrument_id}/quote", token=beginner)
+            assert Decimal(observed["previousClose"]["amount"]) == Decimal(previous), observed
     series = request(path + "/candles?interval=1D", token=beginner)
     assert series["source"] == source and len(series["candles"]) == 262
     timestamps = [candle["timestamp"] for candle in series["candles"]]
@@ -134,29 +164,80 @@ def main():
     created = request(conversations, method="POST", token=beginner,
                       payload={"id": conversation_id, "context": context}, status=201)
     assert created["context"] == context
-    ask = {"id": str(uuid4()), "context": context,
-           "text": "Что изменилось у SBER за последнюю завершённую торговую сессию?"}
+    question = QUESTION if clarity else "Что изменилось у SBER за последнюю завершённую торговую сессию?"
+    ask = {"id": str(uuid4()), "context": context, "text": question}
+    if clarity:
+        ask.update(mode="BEGINNER", chartRange="MONTH", sessionDate=SESSION_DATE)
     turn = request(conversation, method="POST", token=beginner, payload=ask, status=201)
     answer = turn["assistant"]
     assert answer["source"] == source and answer["mode"] == "BEGINNER" and answer["label"] == "DEMO"
     assert answer["answerText"] == answer["text"] and answer["status"] == "COMPLETE"
-    evidence = {entry["kind"]: entry for entry in answer["evidence"]}
-    assert evidence["QUOTE"]["period"] == "PREVIOUS_CLOSE" and evidence["QUOTE"]["asOf"] == AS_OF
-    assert evidence["CANDLE"]["period"] == "COMPLETED_DAILY_SESSIONS" and evidence["CANDLE"]["asOf"] == AS_OF
-    assert answer["cards"][0]["evidenceRefs"] == [evidence["QUOTE"]["id"]]
+    evidence = {entry["period"]: entry for entry in answer["evidence"]}
+    window = evidence["COMPLETED_DAILY_SESSIONS"]
+    assert window["kind"] == "CANDLE" and window["asOf"] == AS_OF
+    evidence_ids = {entry["id"] for entry in answer["evidence"]}
+    assert answer["cards"] and all(
+        card["evidenceRefs"] and set(card["evidenceRefs"]) <= evidence_ids for card in answer["cards"]
+    )
+    if clarity:
+        session = evidence["COMPLETED_DAILY_SESSION"]
+        assert (session["kind"], session["from"], session["through"]) == ("CANDLE", SESSION_DATE, SESSION_DATE)
+        assert session["label"] == "DEMO" and session["source"]["kind"] == "SYNTHETIC"
+        assert window["values"]["chartRange"] == "MONTH" and window["through"] == SESSION_DATE
+        assert "PREVIOUS_CLOSE" not in evidence
+    else:
+        quote_evidence = evidence["PREVIOUS_CLOSE"]
+        assert quote_evidence["kind"] == "QUOTE" and quote_evidence["asOf"] == AS_OF
     assert "260,00 ₽" in answer["text"] and "+2,10 %" in answer["text"]
     assert request(conversation, method="POST", token=beginner, payload=ask, status=201) == turn
     assert request(conversation, method="POST", token=beginner, payload={**ask, "text": "Новый вопрос?"}, status=409)
+    if clarity:
+        assert request(conversation, method="POST", token=beginner,
+                       payload={**ask, "chartRange": "QUARTER"}, status=409)
     assert request(conversation, token=pro) == []
-    pro_turn = request(conversation, method="POST", token=pro, payload=ask, status=201)
+    pro_ask = {**ask, "mode": "PRO"} if clarity else ask
+    pro_turn = request(conversation, method="POST", token=pro, payload=pro_ask, status=201)
     assert pro_turn["assistant"]["mode"] == "PRO" and pro_turn["assistant"]["source"] == source
     UUID(pro_turn["assistant"]["id"])
+    profile = request("/v1/me", method="PATCH", token=beginner, payload={"mode": "PRO"})
+    assert profile["mode"] == "PRO" and profile["id"] == sessions[0]["profile"]["id"]
+    assert request(conversation, token=beginner) == [turn["user"], answer]
+    if clarity:
+        assert request(onboarding, token=beginner)["experience"] == selected["experience"]
+        assert request(risk, token=beginner) == assessment
+        assert profile["preferences"]["markets"] == interests
+
+    ledger = "/v1/portfolio/transactions"
+    trade = {"id": str(uuid4()), "instrumentId": SBER, "side": "SELL", "quantity": "20",
+             "unitPrice": {"amount": "260", "currency": "RUB"}, "fee": {"amount": "0", "currency": "RUB"}}
+    sale = request(ledger, method="POST", token=beginner, payload=trade, status=201)
+    assert Decimal(sale["realizedGain"]["amount"]) == 400
+    gross_proceeds = Decimal(sale["quantity"]) * Decimal(sale["unitPrice"]["amount"])
+    assert gross_proceeds - Decimal(sale["fee"]["amount"]) == 5200
+    assert request(ledger, method="POST", token=beginner, payload=trade, status=201) == sale
+    assert request(ledger, method="POST", token=beginner, payload={**trade, "quantity": "30"}, status=409)
+    assert request(ledger, method="POST", token=beginner, payload={**trade, "id": str(uuid4()), "quantity": "110"}, status=409)
+    assert len(request(ledger, token=beginner)) == count + 1
+    after_sale = request("/v1/portfolio/overview", token=beginner)
+    assert Decimal(after_sale["openValue"]["amount"]) == 243300
+    if clarity:
+        assert Decimal(after_sale["dailyGain"]["amount"]) == 3793
+    remaining = next(item for item in request("/v1/portfolio/positions", token=beginner)
+                     if item["instrument"]["id"] == SBER)
+    assert remaining["quantity"] == "100"
+    assert request("/v1/portfolio/overview", token=pro) == overview
+    buy = {**trade, "id": str(uuid4()), "side": "BUY", "quantity": "10"}
+    purchase = request(ledger, method="POST", token=beginner, payload=buy, status=201)
+    activity = request(ledger, token=beginner)
+    assert len(activity) == count + 2 and {trade["id"], buy["id"]} == {item["id"] for item in activity[:2]}
+    assert purchase["side"] == "BUY"
+    assert Decimal(request("/v1/portfolio/overview", token=beginner)["openValue"]["amount"]) == 245900
     assert request("/v1/demo/reset", method="POST", token=beginner, status=204) == b""
     assert request(conversation, token=beginner) == []
     assert request(conversations, token=beginner) == []
     assert request(conversation, token=pro) == [pro_turn["user"], pro_turn["assistant"]]
     assert request("/v1/portfolio/overview", token=beginner) == overview
-    print("Demo passed: exact OpenAPI and local docs, snapshot and 262 SBER bars, buy/sell, evidence, retries and owner isolation.")
+    print(f"Demo passed ({FIXTURE}): exact OpenAPI, {count} positions, 262 SBER bars, contextual turn, mode, ledger and owner isolation.")
 
 
 if __name__ == "__main__":

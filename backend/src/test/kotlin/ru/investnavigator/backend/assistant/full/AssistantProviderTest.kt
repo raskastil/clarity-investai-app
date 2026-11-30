@@ -5,6 +5,12 @@ import com.google.gson.JsonParser
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -170,6 +176,47 @@ class AssistantProviderTest {
         assertEquals(AssistantProviderStatus.MISCONFIGURED, invalid.modeStatus.status)
         val remote = AssistantProviderConfig(AssistantProviderMode.OPENAI_COMPATIBLE, "https://example.invalid/v1", "test").createProvider()
         assertEquals(AssistantProviderStatus.CONFIGURED, remote.modeStatus.status)
+    }
+
+    @Test
+    fun `openai compatible provider exchanges bounded selections with an intercepted test endpoint`() = runBlocking {
+        val selection = AtomicReference("""{"lead":"ALLOCATION","evidenceRefs":["allocation"]}""")
+        val captured = AtomicReference<Request>()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            captured.set(request)
+            val envelope = Gson().toJson(mapOf("choices" to listOf(mapOf("message" to mapOf("content" to selection.get())))))
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(envelope.toResponseBody()).build()
+        }
+        val provider = AssistantProviderConfig.fromEnvironment(mapOf(
+            "ASSISTANT_PROVIDER" to "openai_compatible",
+            "ASSISTANT_PROVIDER_BASE_URL" to "https://assistant.example.invalid/v1",
+            "ASSISTANT_PROVIDER_MODEL" to "test-model",
+            "ASSISTANT_PROVIDER_API_KEY" to "test-only",
+        )::get).createProvider(http)
+        val input = AssistantProviderInput(
+            "PORTFOLIO", mapOf("ALLOCATION" to listOf("allocation")),
+            mapOf("ALLOCATION" to mapOf("STOCK" to "70", "FUND" to "30")),
+        )
+        assertEquals(AssistantModeStatus(AssistantProviderMode.OPENAI_COMPATIBLE, AssistantProviderStatus.CONFIGURED), provider.modeStatus)
+        assertEquals(AssistantProviderSelection("ALLOCATION", listOf("allocation")), provider.select(input))
+        val request = assertNotNull(captured.get())
+        assertEquals("POST", request.method)
+        assertEquals("https://assistant.example.invalid/v1/chat/completions", request.url.toString())
+        assertEquals("Bearer test-only", request.header("Authorization"))
+        val buffer = Buffer()
+        assertNotNull(request.body).writeTo(buffer)
+        val body = JsonParser.parseString(buffer.readUtf8()).asJsonObject
+        assertEquals("test-model", body.get("model").asString)
+        assertEquals(160, body.get("max_tokens").asInt)
+        assertFalse(body.get("stream").asBoolean)
+        assertFalse(body.has("tools"))
+        val payload = JsonParser.parseString(body.getAsJsonArray("messages")[1].asJsonObject.get("content").asString)
+            .asJsonObject.getAsJsonObject("facts")
+        assertEquals("""{"ALLOCATION":{"STOCK":"70","FUND":"30"}}""", payload.toString())
+        selection.set("""{"lead":"ALLOCATION","evidenceRefs":["allocation"],"answerText":"Выдуманная цена"}""")
+        assertNull(provider.select(input))
     }
 }
 
