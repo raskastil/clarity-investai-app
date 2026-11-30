@@ -102,6 +102,73 @@ class ProfileIntegrationTest {
     }
 
     @Test
+    fun upgradePreservesExistingSessionAndIndependentProfileChoices() = AccountsTestServer(schemaVersion = "5").use { app ->
+        val email = "prior-account@example.test"
+        val login = app.verifiedAccount(email)
+        val bearer = login.get("accessToken").asString
+        app.db.connection.use { db ->
+            assertEquals(1, db.update(
+                """
+                UPDATE demo_owner SET mode = 'PRO', theme = 'DARK', base_currency = 'USD',
+                    first_name = 'Анна', last_name = 'Смирнова', age_band = '25_34',
+                    preferred_markets = ARRAY['MOEX', 'DEMOCRYPTO'], onboarding_completed_at = ?
+                WHERE email = ?
+                """.trimIndent(),
+                app.clock.instant(), email,
+            ))
+        }
+        val legacyRisk = app.request("me/risk-profile", "PUT", risk("none", "up_to_5_percent"), bearer)
+        assertEquals(200, legacyRisk.status)
+
+        app.restart()
+
+        val profile = app.request("me", bearer = bearer)
+        assertEquals(200, profile.status)
+        val ownerId = profile.json.get("id").asString
+        val preferences = profile.json.getAsJsonObject("preferences")
+        assertEquals("PRO", preferences.get("mode").asString)
+        assertEquals("DARK", preferences.get("theme").asString)
+        assertEquals("USD", preferences.get("baseCurrency").asString)
+        assertEquals("Анна", preferences.get("firstName").asString)
+        assertEquals("Смирнова", preferences.get("lastName").asString)
+        assertEquals("25_34", preferences.get("ageBand").asString)
+        assertEquals(listOf("MOEX", "DEMOCRYPTO"), preferences.getAsJsonArray("markets").map { it.asString })
+        val legacyOnboarding = app.request("me/onboarding", bearer = bearer).json
+        assertEquals(app.clock.instant().toString(), legacyOnboarding.get("completedAt").asString)
+        assertFalse(legacyOnboarding.has("experience"))
+        assertEquals(legacyRisk.body, app.request("me/risk-profile", bearer = bearer).body)
+
+        val experience = app.request("me/onboarding", "PUT", """{"mode":"PRO","experience":"NONE"}""", bearer)
+        assertEquals(200, experience.status)
+        assertEquals("NONE", experience.json.get("experience").asString)
+        assertEquals(legacyRisk.body, app.request("me/risk-profile", bearer = bearer).body)
+        assertEquals(200, app.request("me", "PATCH", """{"mode":"BEGINNER","markets":["NASDAQ","FOREX"]}""", bearer).status)
+
+        val riskChoice = app.request("me/risk-profile", "PUT", """{
+            "questionnaireVersion":"2", "answers":[{"questionId":"risk_preference","optionId":"aggressive"}]
+        }""".trimIndent(), bearer)
+        assertEquals(200, riskChoice.status)
+        assertEquals("AGGRESSIVE", riskChoice.json.get("level").asString)
+        assertEquals("2", riskChoice.json.get("questionnaireVersion").asString)
+        val saved = app.request("me/onboarding", "PUT", """{"mode":"BEGINNER"}""", bearer)
+        assertEquals("NONE", saved.json.get("experience").asString)
+        app.request("me/onboarding", "PUT", """{"mode":"PRO","experience":"PRO"}""", bearer)
+            .assertError(400, "invalid_request")
+
+        app.restart()
+        val refreshBody = """{"refreshToken":"${login.get("refreshToken").asString}"}"""
+        val restored = app.request("auth/refresh", "POST", refreshBody)
+        assertEquals(200, restored.status)
+        val newBearer = restored.json.get("accessToken").asString
+        val afterRestart = app.request("me", bearer = newBearer).json
+        assertEquals(ownerId, afterRestart.get("id").asString)
+        assertEquals("BEGINNER", afterRestart.get("mode").asString)
+        assertEquals(saved.json, afterRestart.getAsJsonObject("onboarding"))
+        assertEquals(listOf("NASDAQ", "FOREX"), afterRestart.getAsJsonObject("preferences").getAsJsonArray("markets").map { it.asString })
+        assertEquals(riskChoice.body, app.request("me/risk-profile", bearer = newBearer).body)
+    }
+
+    @Test
     fun liveDatasetSelectionSeparatesDemoAndRegisteredOwners() = AccountsTestServer(educationalMarketMode = false).use { app ->
         val demo = app.demo()
         val account = app.verifiedAccount("live@example.test").get("accessToken").asString

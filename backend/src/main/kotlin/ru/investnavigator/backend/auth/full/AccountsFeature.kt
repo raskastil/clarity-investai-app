@@ -10,6 +10,7 @@ import ru.investnavigator.api.models.DemoSession
 import ru.investnavigator.api.models.ExperienceMode
 import ru.investnavigator.backend.portfolio.full.PortfolioMarket
 import ru.investnavigator.backend.portfolio.full.PortfolioStore
+import ru.investnavigator.backend.profile.full.ProfileIdentity
 import ru.investnavigator.backend.profile.full.ProfileStore
 import java.sql.Connection
 import java.time.Clock
@@ -63,9 +64,9 @@ class AccountsFeature(
         }
     }
 
-    internal fun register(email: String, password: String) {
+    internal fun register(email: String, password: String, identity: ProfileIdentity) {
         requireMail()
-        if (accounts.register(email, password)) deliver(email, AccountEmailPurpose.VERIFY)
+        if (accounts.register(email, password, identity)) deliver(email, AccountEmailPurpose.VERIFY)
     }
 
     internal fun deliver(email: String, purpose: AccountEmailPurpose) {

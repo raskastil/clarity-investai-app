@@ -2,6 +2,7 @@ package ru.investnavigator.backend.auth.full
 
 import ru.investnavigator.api.models.AuthTokens
 import ru.investnavigator.api.models.ExperienceMode
+import ru.investnavigator.backend.profile.full.ProfileIdentity
 import java.security.MessageDigest
 import java.sql.Connection
 import java.sql.ResultSet
@@ -27,15 +28,16 @@ internal class AccountStore(
     private val clock: Clock,
     private val educationalMarketMode: Boolean,
 ) {
-    fun register(email: String, password: String): Boolean {
+    fun register(email: String, password: String, identity: ProfileIdentity): Boolean {
         val passwordHash = AccountSecrets.hashPassword(password)
         return dataSource.connection.use { db ->
             db.update(
                 """
-                INSERT INTO demo_owner (id, mode, owner_type, email, password_hash, created_at)
-                VALUES (?, 'BEGINNER', 'REGISTERED', ?, ?, ?) ON CONFLICT (email) DO NOTHING
+                INSERT INTO demo_owner (id, mode, owner_type, email, password_hash, created_at, first_name, last_name, age_band)
+                VALUES (?, 'BEGINNER', 'REGISTERED', ?, ?, ?, ?, ?, ?) ON CONFLICT (email) DO NOTHING
                 """.trimIndent(),
                 UUID.randomUUID(), email, passwordHash, clock.databaseInstant(),
+                identity.firstName, identity.lastName, identity.ageBand,
             ) == 1
         }
     }

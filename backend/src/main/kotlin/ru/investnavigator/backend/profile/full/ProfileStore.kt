@@ -61,6 +61,7 @@ internal class ProfileStore(
             it.getString("age_band"),
             (it.getArray("preferred_markets").array as Array<*>).map { market -> market as String },
             it.getBoolean("allow_external_models"),
+            it.getString("onboarding_experience"),
         )
     }
 
@@ -70,11 +71,7 @@ internal class ProfileStore(
         val base = body.optionalString("baseCurrency", 3)?.also {
             if (it !in supportedBases(owner.syntheticDataset)) invalid("Валюта портфеля не поддерживается.")
         }
-        val firstName = body.optionalString("firstName", 80)?.validatedName()
-        val lastName = body.optionalString("lastName", 80)?.validatedName()
-        val ageBand = body.optionalString("ageBand", 24)?.also {
-            if (!ageBandFormat.matches(it)) invalid()
-        }
+        val identity = ProfileIdentity.parse(body)
         val markets = body.get("markets")?.let {
             if (!it.isJsonArray || it.asJsonArray.size() > 32) invalid()
             it.asJsonArray.map { entry ->
@@ -98,23 +95,24 @@ internal class ProfileStore(
                     allow_external_models = coalesce(?, allow_external_models)
                 WHERE id = ?
                 """.trimIndent(),
-                mode, theme, base, body.has("firstName"), firstName, body.has("lastName"), lastName,
-                body.has("ageBand"), ageBand, markets?.let { db.createArrayOf("text", it.toTypedArray()) },
+                mode, theme, base, body.has("firstName"), identity.firstName, body.has("lastName"), identity.lastName,
+                body.has("ageBand"), identity.ageBand, markets?.let { db.createArrayOf("text", it.toTypedArray()) },
                 externalModels, owner.id,
             )
             read(db, owner.id).wire()
         }
     }
 
-    fun onboarding(owner: CurrentOwner): Onboarding = dataSource.connection.use { db ->
-        db.query("SELECT mode, onboarding_completed_at FROM demo_owner WHERE id = ?", owner.id) {
+    fun onboarding(owner: CurrentOwner): JsonObject = dataSource.connection.use { db ->
+        db.query("SELECT mode, onboarding_completed_at, onboarding_experience FROM demo_owner WHERE id = ?", owner.id) {
             if (!it.next()) unauthorized()
-            it.onboarding()
+            it.onboarding().wire(it.getString("onboarding_experience"))
         }
     }
 
-    fun saveOnboarding(owner: CurrentOwner, body: JsonObject): Onboarding {
+    fun saveOnboarding(owner: CurrentOwner, body: JsonObject): JsonObject {
         val mode = parseEnum<ExperienceMode>(body.string("mode", 12))
+        val experience = body.get("experience")?.let { parseEnum<OnboardingExperience>(it.stringValue(16)) }
         val completion = body.optionalString("completedAt", 40)?.let {
             try {
                 OffsetDateTime.parse(it).toInstant()
@@ -125,13 +123,14 @@ internal class ProfileStore(
         return dataSource.connection.use { db ->
             db.query(
                 """
-                UPDATE demo_owner SET mode = ?, onboarding_completed_at = ?
-                WHERE id = ? RETURNING mode, onboarding_completed_at
+                UPDATE demo_owner SET mode = ?, onboarding_completed_at = ?,
+                    onboarding_experience = coalesce(?, onboarding_experience)
+                WHERE id = ? RETURNING mode, onboarding_completed_at, onboarding_experience
                 """.trimIndent(),
-                mode.name, completion, owner.id,
+                mode.name, completion, experience?.name, owner.id,
             ) {
                 if (!it.next()) unauthorized()
-                it.onboarding()
+                it.onboarding().wire(it.getString("onboarding_experience"))
             }
         }
     }
@@ -162,17 +161,36 @@ internal class ProfileStore(
         return risk
     }
 
-    private fun ResultSet.onboarding(): Onboarding =
-        Onboarding(parseEnum(getString("mode")), instant("onboarding_completed_at")?.utc())
-
-    private fun String.validatedName() = trim().also {
-        if (it.isEmpty() || it.any(Char::isISOControl)) invalid()
-    }
+    private fun ResultSet.onboarding() = Onboarding(
+        mode = parseEnum(getString("mode")),
+        completedAt = instant("onboarding_completed_at")?.utc(),
+    )
 
     private companion object {
-        val ageBandFormat = Regex("[A-Za-z0-9][A-Za-z0-9_+\\-]{0,23}")
         val marketFormat = Regex("[A-Z][A-Z0-9_]{0,23}")
     }
+}
+
+internal data class ProfileIdentity(val firstName: String?, val lastName: String?, val ageBand: String?) {
+    companion object {
+        private val ageBandFormat = Regex("[A-Za-z0-9][A-Za-z0-9_+\\-]{0,23}")
+
+        fun parse(body: JsonObject) = ProfileIdentity(
+            body.optionalString("firstName", 80)?.validatedName(),
+            body.optionalString("lastName", 80)?.validatedName(),
+            body.optionalString("ageBand", 24)?.also { if (!ageBandFormat.matches(it)) invalid() },
+        )
+
+        private fun String.validatedName() = trim().also {
+            if (it.isEmpty() || it.any(Char::isISOControl)) invalid()
+        }
+    }
+}
+
+private enum class OnboardingExperience { NONE, UNDER_ONE_YEAR, OVER_ONE_YEAR }
+
+private fun Onboarding.wire(experience: String?): JsonObject = accountJson.toJsonTree(this).asJsonObject.apply {
+    experience?.let { addProperty("experience", it) }
 }
 
 internal class OwnerProfile(
@@ -182,6 +200,7 @@ internal class OwnerProfile(
     private val ageBand: String?,
     private val markets: List<String>,
     private val allowExternalModels: Boolean,
+    private val experience: String?,
 ) {
     fun wire(): JsonObject = accountJson.toJsonTree(profile).asJsonObject.apply {
         getAsJsonObject("preferences").apply {
@@ -191,6 +210,7 @@ internal class OwnerProfile(
             add("markets", accountJson.toJsonTree(markets))
             addProperty("allowExternalModels", allowExternalModels)
         }
+        experience?.let { getAsJsonObject("onboarding").addProperty("experience", it) }
     }
 }
 
@@ -205,7 +225,7 @@ internal object RiskQuestionnaire {
     fun parse(body: JsonObject): RiskAnswers {
         val version = body.string("questionnaireVersion", 8)
         val entries = body.get("answers")?.takeIf { it.isJsonArray }?.asJsonArray ?: invalid()
-        if (entries.size() != choices.size) invalid()
+        if (entries.size() !in 1..choices.size) invalid()
         val answers = entries.map {
             if (!it.isJsonObject) invalid()
             RiskAnswer(it.asJsonObject.string("questionId", 32), it.asJsonObject.string("optionId", 32))
@@ -214,17 +234,33 @@ internal object RiskQuestionnaire {
     }
 
     fun assess(input: RiskAnswers, at: OffsetDateTime): RiskProfile {
-        if (input.questionnaireVersion != "1" || input.answers.map { it.questionId }.toSet() != choices.keys ||
-            input.answers.size != choices.size
-        ) invalid()
-        val score = input.answers.sumOf { answer ->
+        val level = when (input.questionnaireVersion) {
+            "1" -> scoreQuestionnaire(input.answers)
+            "2" -> selectedRisk(input.answers)
+            else -> invalid()
+        }
+        return RiskProfile(level, at, input.questionnaireVersion)
+    }
+
+    private fun scoreQuestionnaire(answers: List<RiskAnswer>): RiskProfile.Level {
+        if (answers.size != choices.size || answers.map { it.questionId }.toSet() != choices.keys) invalid()
+        val score = answers.sumOf { answer ->
             choices.getValue(answer.questionId).indexOf(answer.optionId).also { if (it < 0) invalid() }
         }
-        val level = when (score) {
+        return when (score) {
             in 0..2 -> RiskProfile.Level.CONSERVATIVE
             in 3..5 -> RiskProfile.Level.BALANCED
             else -> RiskProfile.Level.AGGRESSIVE
         }
-        return RiskProfile(level, at, input.questionnaireVersion)
+    }
+
+    private fun selectedRisk(answers: List<RiskAnswer>): RiskProfile.Level {
+        val choice = answers.singleOrNull()?.takeIf { it.questionId == "risk_preference" } ?: invalid()
+        return when (choice.optionId) {
+            "conservative" -> RiskProfile.Level.CONSERVATIVE
+            "balanced" -> RiskProfile.Level.BALANCED
+            "aggressive" -> RiskProfile.Level.AGGRESSIVE
+            else -> invalid()
+        }
     }
 }

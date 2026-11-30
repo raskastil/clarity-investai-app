@@ -13,7 +13,10 @@ class AccountsIntegrationTest {
         app.smtp.failNextDelivery()
         val requestId = "A45F9199-69BC-42E7-B1A3-20ED5DB54DFD"
         val registered = app.request(
-            "auth/register", "POST", """{"email":"Learner@example.test","password":"initial-complex-password"}""",
+            "auth/register", "POST", """{
+                "email":"Learner@example.test", "password":"initial-complex-password",
+                "firstName":" Анна ", "lastName":"Смирнова", "ageBand":"25_34"
+            }""".trimIndent(),
             requestId = requestId,
         )
         assertEquals(202, registered.status)
@@ -22,7 +25,8 @@ class AccountsIntegrationTest {
         val first = app.smtp.next()
         assertTrue(first.rejected)
         assertEquals(email, first.recipient)
-        assertTrue(first.lines.any { it == "Subject: Confirm your InvestNavigator email" })
+        assertEquals("Подтвердите почту Clarity", first.subject)
+        assertTrue(first.body.startsWith("Введите этот код в Clarity, чтобы подтвердить почту:"))
         app.request("me", requestId = requestId).also {
             assertEquals(requestId, it.requestId)
             it.assertError(401, "unauthorized")
@@ -57,9 +61,17 @@ class AccountsIntegrationTest {
         val verifyBody = """{"token":"${verification.token}"}"""
         assertEquals(204, app.request("auth/verify-email", "POST", verifyBody).status)
         app.request("auth/verify-email", "POST", verifyBody).assertError(400, "invalid_request")
-        assertEquals(202, app.register(email, "replacement-not-authorized").status)
+        assertEquals(202, app.request("auth/register", "POST", """{
+            "email":"$email", "password":"replacement-not-authorized", "firstName":"Замена"
+        }""".trimIndent()).status)
         app.login(email, "replacement-not-authorized").assertError(401, "unauthorized")
-        assertEquals(200, app.login(email).status)
+        val login = app.login(email)
+        assertEquals(200, login.status)
+        val bearer = login.json.get("accessToken").asString
+        val preferences = app.request("me", bearer = bearer).json.getAsJsonObject("preferences")
+        assertEquals("Анна", preferences.get("firstName").asString)
+        assertEquals("Смирнова", preferences.get("lastName").asString)
+        assertEquals("25_34", preferences.get("ageBand").asString)
     }
 
     @Test
@@ -70,6 +82,7 @@ class AccountsIntegrationTest {
         val oldRefresh = login.get("refreshToken").asString
         app.clock.advance(Duration.ofMinutes(16))
         app.request("me", bearer = oldAccess).assertError(401, "unauthorized")
+        app.restart()
         val refreshed = app.request("auth/refresh", "POST", """{"refreshToken":"$oldRefresh"}""")
         assertEquals(200, refreshed.status)
         val access = refreshed.json.get("accessToken").asString
@@ -91,7 +104,8 @@ class AccountsIntegrationTest {
         assertEquals(outsider.status, accepted.status)
         assertEquals(outsider.body, accepted.body)
         val expired = app.smtp.next()
-        assertTrue(expired.lines.any { it == "Subject: Reset your InvestNavigator password" })
+        assertEquals("Сброс пароля Clarity", expired.subject)
+        assertTrue(expired.body.startsWith("Введите этот код в Clarity, чтобы сбросить пароль:"))
         app.clock.advance(Duration.ofMinutes(31))
         val changed = "fresh-complex-password"
         app.request("auth/password/reset", "POST", """{"token":"${expired.token}","newPassword":"$changed"}""")
@@ -119,6 +133,9 @@ class AccountsIntegrationTest {
             .assertError(400, "invalid_request")
         app.request("auth/register", "POST", """{"email":"learner@example.test","password":123456789012}""")
             .assertError(400, "invalid_request")
+        app.request("auth/register", "POST", """{
+            "email":"learner@example.test", "password":"initial-complex-password", "ageBand":"25 34"
+        }""".trimIndent()).assertError(400, "invalid_request")
         app.request("auth/register", "POST", """{"email":"learner@example.test","password":"${"a".repeat(18_000)}"}""")
             .assertError(400, "invalid_request")
         val invalid = app.request("demo/sessions", "POST", """{"mode":"PRO",}""", requestId = "invalid")

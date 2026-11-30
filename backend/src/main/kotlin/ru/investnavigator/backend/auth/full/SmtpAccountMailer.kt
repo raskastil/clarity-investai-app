@@ -95,14 +95,18 @@ class SmtpAccountMailer(private val config: SmtpAccountConfig) : AccountMailer {
         connection.command("MAIL FROM:<${config.from}>", 250)
         connection.command("RCPT TO:<$to>", 250, 251)
         connection.command("DATA", 354)
-        val subject = when (purpose) {
-            AccountEmailPurpose.VERIFY -> "Confirm your InvestNavigator email"
-            AccountEmailPurpose.RESET -> "Reset your InvestNavigator password"
+        val (subject, instruction) = when (purpose) {
+            AccountEmailPurpose.VERIFY -> "Подтвердите почту Clarity" to "подтвердить почту"
+            AccountEmailPurpose.RESET -> "Сброс пароля Clarity" to "сбросить пароль"
         }
+        val encodedSubject = Base64.getEncoder().encodeToString(subject.toByteArray(Charsets.UTF_8))
+        val body = "Введите этот код в Clarity, чтобы $instruction:\r\n$token\r\n"
+        val encodedBody = Base64.getMimeEncoder(76, "\r\n".toByteArray(Charsets.US_ASCII))
+            .encodeToString(body.toByteArray(Charsets.UTF_8))
         connection.command(
-            "From: <${config.from}>\r\nTo: <$to>\r\nSubject: $subject\r\n" +
-                "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=us-ascii\r\n\r\n" +
-                "Enter this code in InvestNavigator:\r\n$token\r\n.",
+            "From: <${config.from}>\r\nTo: <$to>\r\nSubject: =?UTF-8?B?$encodedSubject?=\r\n" +
+                "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n" +
+                "Content-Transfer-Encoding: base64\r\n\r\n$encodedBody\r\n.",
             250,
         )
         // A successful DATA response is the delivery boundary even if the peer closes on QUIT.

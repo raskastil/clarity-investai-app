@@ -33,6 +33,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -45,17 +46,17 @@ import ru.investnavigator.api.models.DataSource as MarketSource
 
 internal class AccountsTestServer(
     val market: TestMarket = TestMarket(),
-    educationalMarketMode: Boolean = true,
-    resetHistory: (Connection, UUID) -> Unit = { _, _ -> },
+    private val educationalMarketMode: Boolean = true,
+    schemaVersion: String? = null,
+    private val resetHistory: (Connection, UUID) -> Unit = { _, _ -> },
 ) : AutoCloseable {
     private val databaseUrl = System.getenv("INVEST_ACCOUNTS_TEST_JDBC_URL")
     private val schema = "accounts_" + UUID.randomUUID().toString().replace("-", "")
     val db = PGSimpleDataSource()
     val clock = AccountsTestClock(Instant.parse("2026-11-06T14:10:00Z"))
     val smtp: SmtpTestServer
-    private val feature: AccountsFeature
-    private val app: io.ktor.server.engine.EmbeddedServer<io.ktor.server.netty.NettyApplicationEngine, io.ktor.server.netty.NettyApplicationEngine.Configuration>
-    private val baseUrl: String
+    private var app: io.ktor.server.engine.EmbeddedServer<io.ktor.server.netty.NettyApplicationEngine, io.ktor.server.netty.NettyApplicationEngine.Configuration>
+    private var baseUrl: String
     private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
 
     init {
@@ -64,18 +65,35 @@ internal class AccountsTestServer(
         System.getenv("INVEST_ACCOUNTS_TEST_DB_USER")?.let { db.user = it }
         System.getenv("INVEST_ACCOUNTS_TEST_DB_PASSWORD")?.let { db.password = it }
         db.currentSchema = schema
-        Flyway.configure().dataSource(db).schemas(schema).target("3").load().migrate()
+        migrate(schemaVersion)
         smtp = SmtpTestServer()
-        feature = AccountsFeature(
+        app = start()
+        baseUrl = baseUrl()
+    }
+
+    fun restart() {
+        app.stop(0, 2_000)
+        migrate(null)
+        app = start()
+        baseUrl = baseUrl()
+    }
+
+    private fun migrate(version: String?) {
+        val config = Flyway.configure().dataSource(db).schemas(schema)
+        if (version != null) config.target(version)
+        config.load().migrate()
+    }
+
+    private fun start() = embeddedServer(Netty, host = "127.0.0.1", port = 0) {
+        val feature = AccountsFeature(
             db, market.adapter,
             SmtpAccountMailer(SmtpAccountConfig("127.0.0.1", smtp.port, "academy@example.test", SmtpSecurity.PLAIN)),
             clock, educationalMarketMode, resetHistory,
         )
-        app = embeddedServer(Netty, host = "127.0.0.1", port = 0) {
-            routing { accountRoutes(feature) }
-        }.start(wait = false)
-        baseUrl = "http://127.0.0.1:" + runBlocking { app.engine.resolvedConnectors().single().port }
-    }
+        routing { accountRoutes(feature) }
+    }.start(wait = false)
+
+    private fun baseUrl() = "http://127.0.0.1:" + runBlocking { app.engine.resolvedConnectors().single().port }
 
     fun request(
         path: String,
@@ -252,6 +270,11 @@ internal class SmtpTestServer : AutoCloseable {
     }
 }
 
-internal class SmtpMessage(val recipient: String, val lines: List<String>, val rejected: Boolean) {
-    val token: String get() = lines.last()
+internal class SmtpMessage(val recipient: String, private val lines: List<String>, val rejected: Boolean) {
+    val subject: String get() = decode(lines.first { it.startsWith("Subject: =?UTF-8?B?") }
+        .removePrefix("Subject: =?UTF-8?B?").removeSuffix("?="))
+    val body: String get() = decode(lines.drop(lines.indexOf("") + 1).joinToString(""))
+    val token: String get() = body.trimEnd().lineSequence().last()
+
+    private fun decode(value: String) = Base64.getDecoder().decode(value).toString(Charsets.UTF_8)
 }
