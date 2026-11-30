@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -110,7 +111,7 @@ private class FeatureFactory(private val context: Context, private val baseUrl: 
 private enum class FeatureTab(val route: String, @StringRes val label: Int) {
     PORTFOLIO("portfolio", R.string.feature_portfolio),
     MARKET("market", R.string.feature_market),
-    ASSISTANT("assistant", R.string.feature_assistant_tab),
+    ASSISTANT("assistant", R.string.feature_assistant),
     PROFILE("profile", R.string.feature_profile),
 }
 
@@ -389,6 +390,12 @@ private fun ClarityBottomBar(tab: FeatureTab, select: (FeatureTab) -> Unit) {
                 ) {
                     items.forEach { item ->
                         val active = item == tab
+                        val fullLabel = stringResource(item.label)
+                        val compactLabel = if (item == FeatureTab.ASSISTANT) {
+                            stringResource(R.string.feature_assistant_tab)
+                        } else {
+                            fullLabel
+                        }
                         val color by animateColorAsState(
                             if (active) colors.primary else colors.onSurfaceVariant,
                             spring(stiffness = 480f), label = "tab color",
@@ -396,6 +403,7 @@ private fun ClarityBottomBar(tab: FeatureTab, select: (FeatureTab) -> Unit) {
                         Column(
                             Modifier.weight(1f).heightIn(min = 56.dp).clip(MaterialTheme.shapes.small)
                                 .selectable(active, role = Role.Tab, onClick = { if (!active) select(item) })
+                                .semantics { if (compactLabel != fullLabel) contentDescription = fullLabel }
                                 .testTag("tab_${item.route}").padding(horizontal = 2.dp, vertical = 3.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
@@ -403,7 +411,7 @@ private fun ClarityBottomBar(tab: FeatureTab, select: (FeatureTab) -> Unit) {
                             Box(Modifier.size(16.dp, 2.dp).background(if (active) color else androidx.compose.ui.graphics.Color.Transparent))
                             CompositionLocalProvider(LocalContentColor provides color) { TabIcon(item) }
                             Text(
-                                stringResource(item.label), color = color, textAlign = TextAlign.Center,
+                                compactLabel, color = color, textAlign = TextAlign.Center,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             )

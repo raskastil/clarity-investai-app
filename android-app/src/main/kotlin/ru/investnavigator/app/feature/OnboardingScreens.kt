@@ -391,13 +391,7 @@ private fun PortfolioPreview(mode: ExperienceMode) {
     val guide = MaterialTheme.colorScheme.outlineVariant
     FeatureCard {
         Text(stringResource(R.string.feature_preview_portfolio), style = MaterialTheme.typography.labelLarge)
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("248 500 ₽", style = MaterialTheme.typography.titleLarge.clarityNumbers(), fontWeight = FontWeight.Bold)
-            Text("+10,94 %", style = MaterialTheme.typography.titleSmall)
-        }
-        HorizontalDivider()
-        Text("SBER · 260,00 ₽", style = MaterialTheme.typography.labelLarge)
-        Canvas(Modifier.fillMaxWidth().height(70.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(70.dp).testTag("mode_preview_chart")) {
             val points = listOf(.76f, .68f, .71f, .50f, .54f, .31f, .36f, .20f)
             val step = size.width / points.size
             for (fraction in listOf(.25f, .5f, .75f)) {
@@ -415,6 +409,12 @@ private fun PortfolioPreview(mode: ExperienceMode) {
                 drawRect(accent, Offset(x - 3.dp.toPx(), top), Size(6.dp.toPx(), bottom - top), alpha = candleAlpha)
             }
             drawPath(line, accent, alpha = 1f - candleAlpha, style = Stroke(width = 2.dp.toPx()))
+        }
+        Text("SBER · 260,00 ₽", style = MaterialTheme.typography.labelLarge)
+        HorizontalDivider()
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("248 500 ₽", style = MaterialTheme.typography.titleLarge.clarityNumbers(), fontWeight = FontWeight.Bold)
+            Text("+10,94 %", style = MaterialTheme.typography.titleSmall)
         }
         Text(
             stringResource(if (pro) R.string.feature_pro_description else R.string.feature_beginner_description),
