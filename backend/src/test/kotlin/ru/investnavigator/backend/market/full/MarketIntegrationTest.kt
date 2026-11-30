@@ -95,7 +95,8 @@ class MarketIntegrationTest {
         val url = System.getenv("MARKET_TEST_DB_URL") ?: return
         val datasource = PGSimpleDataSource().apply { setUrl(url) }
         val clock = AdjustableClock()
-        val service = MarketService(datasource, clock = clock, http = MarketHttp { error("Unexpected market request") })
+        val service = MarketService(datasource, MarketConfig(krakenDepthEnabled = true), clock,
+            http = MarketHttp { error("Unexpected market request") })
         val quote = service.quote(true, SBER)
         val first = assertNotNull(service.orderBook(true, true, SBER, 10)?.snapshot)
         assertEquals(OrderBookSource.DEMO_SYNTHETIC, first.source)
@@ -109,9 +110,13 @@ class MarketIntegrationTest {
         assertEquals(second.bids.first(), service.orderBook(true, true, SBER, 1)?.snapshot?.bids?.single())
         assertEquals(quote, service.quote(true, SBER))
         assertEquals(OrderBookUnavailableReason.SUBSCRIPTION_REQUIRED, service.orderBook(false, true, SBER, 10)?.unavailableReason)
-        assertEquals(OrderBookUnavailableReason.UNSUPPORTED_INSTRUMENT,
-            service.orderBook(true, true, "DEMOCRYPTO:BTC:USD", 10)?.unavailableReason)
-        assertNull(service.orderBook(true, true, BTC, 10))
+        for (id in listOf("DEMOCRYPTO:BTC:USD", "DEMOCRYPTO:ETH:USD")) {
+            assertEquals(OrderBookUnavailableReason.UNSUPPORTED_INSTRUMENT,
+                service.orderBook(true, true, id, 10)?.unavailableReason)
+        }
+        for (id in listOf(BTC, ETH)) {
+            assertNull(service.orderBook(true, true, id, 10))
+        }
     }
 
     @Test

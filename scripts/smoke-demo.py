@@ -152,6 +152,10 @@ def main():
         bids, asks = ([Decimal(level["price"]) for level in book[side]] for side in ("bids", "asks"))
         assert len(bids) == len(asks) == 10 and bids == sorted(set(bids), reverse=True) and asks == sorted(set(asks))
         assert Decimal(book["spread"]) == asks[0] - bids[0] > 0
+        for pair in ("BTC", "ETH"):
+            demo_crypto = request(f"/v1/instruments/DEMOCRYPTO:{pair}:USD/order-book", token=beginner)
+            assert demo_crypto["unavailableReason"] == "UNSUPPORTED_INSTRUMENT" and "snapshot" not in demo_crypto
+            request(f"/v1/instruments/KRAKEN:{pair}:USD/order-book", token=beginner, status=404)
         assert request(path + "/quote", token=beginner) == quote
     if clarity:
         previous_closes = {

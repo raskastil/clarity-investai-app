@@ -118,12 +118,15 @@ class MarketService(
 
     internal fun orderBook(demo: Boolean, syntheticDataset: Boolean, instrumentId: String, limit: Int): OrderBookResponse? {
         require(limit in 1..MAX_ORDER_BOOK_LEVELS)
-        val instrument = instrument(syntheticDataset, instrumentId) ?: return null
-        if (demo && instrumentId == DEMO_ORDER_BOOK_INSTRUMENT) {
+        val instrument = instrument(demo || syntheticDataset, instrumentId) ?: return null
+        if (demo) {
+            if (instrumentId != DEMO_ORDER_BOOK_INSTRUMENT) {
+                return unavailableBook(instrumentId, OrderBookUnavailableReason.UNSUPPORTED_INSTRUMENT)
+            }
             return OrderBookResponse(instrumentId, OrderBookAvailability.AVAILABLE,
                 snapshot = demoOrderBook(instrument, clock.instant(), limit))
         }
-        if (!demo && instrumentId in moexById) {
+        if (instrumentId in moexById) {
             return unavailableBook(instrumentId, OrderBookUnavailableReason.SUBSCRIPTION_REQUIRED)
         }
         val pair = krakenById[instrumentId]
