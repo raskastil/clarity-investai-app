@@ -81,7 +81,7 @@ def exercise(screen, record_sale):
     screen.find("Ограничения рекомендаций")
     screen.run("shell", "input", "keyevent", "KEYCODE_BACK")
 
-    screen.tap("open_holdings", scroll=True)
+    screen.tap("open_holdings", scroll=False)
     screen.find("Мои активы")
     screen.tap(f"holding_{SBER}", scroll=True)
     screen.find("Сбербанк")
@@ -89,6 +89,16 @@ def exercise(screen, record_sale):
     screen.tap("range_month", scroll=True)
     screen.find("chart", scroll=True)
     screen.find("chart_point_close", scroll=True)
+    screen.tap("open_full_chart", scroll=False)
+    screen.find("full_chart_screen")
+    active_range = screen.find("range_month")
+    assert active_range.get("selected") == "true" or active_range.get("checked") == "true"
+    screen.find("chart_point_close", scroll=True)
+    screen.tap("navigate_back", scroll=False)
+    screen.tap("open_market_depth", scroll=True)
+    screen.find("depth_demo")
+    screen.find("depth_spread", scroll=True)
+    screen.tap("navigate_back", scroll=False)
 
     screen.tap("ask_instrument", scroll=True)
     screen.find("SBER · MOEX")
@@ -101,21 +111,23 @@ def exercise(screen, record_sale):
     screen.tap("instrument_switch_mode", scroll=False)
     screen.tap("chart_candles", scroll=True)
     screen.find("chart_point_close", scroll=True)
+    screen.scroll(screen.hierarchy(), down=True)
     screen.tap("trade_sell", scroll=True)
-    screen.find("Симуляция продажи")
+    screen.find("Продать")
     screen.type_number("trade_quantity", 20)
     screen.tap("trade_use_quote", scroll=True)
     screen.tap("Проверить сделку", scroll=True)
     screen.find("20 ед. по 260,00\u00a0₽", scroll=True)
-    screen.tap("Изменить", scroll=True)
+    screen.tap("trade_edit", scroll=True)
     screen.find("20", scroll=False)
     screen.tap("Проверить сделку", scroll=True)
     if not record_sale:
-        screen.find("Записать продажу", scroll=True)
+        screen.find("trade_confirm", scroll=True)
+        screen.find("Продать")
         screen.tap("Отмена", scroll=True)
         return
 
-    screen.tap("Записать продажу", scroll=True)
+    screen.tap("trade_confirm", scroll=True)
     screen.find("Сделка записана")
     screen.find("Продать · SBER", scroll=True)
     screen.tap("К портфелю", scroll=False)
@@ -135,7 +147,7 @@ def main():
                         help="Record 20 SBER in this disposable demo and check holdings after restart.")
     args = parser.parse_args()
     exercise(AndroidScreen(args.adb, args.serial), args.record_sale)
-    print("Clarity portfolio, allocation, holdings, context question, chart and trade review passed.")
+    print("Clarity portfolio, holdings, context question, full chart, order book and trade review passed.")
     if args.record_sale:
         print("Simulated sale, ledger, updated holdings and restart passed.")
 
