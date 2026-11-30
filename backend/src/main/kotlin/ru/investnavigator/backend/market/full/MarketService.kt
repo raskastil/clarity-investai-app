@@ -27,13 +27,13 @@ interface MarketLookup {
     fun quantityIncrement(demo: Boolean, instrumentId: String): BigDecimal?
 }
 
-/** Each MOEX flag requires the corresponding entitlement for the application's use. */
+/** Enable external data only when the application has the applicable permission. */
 data class MarketConfig(
     val moexQuotesEnabled: Boolean = false,
     val moexHistoryEnabled: Boolean = false,
     val moexQuotesDelayed: Boolean = true,
-    val krakenEnabled: Boolean = true,
-    val bankOfRussiaEnabled: Boolean = true,
+    val krakenEnabled: Boolean = false,
+    val bankOfRussiaEnabled: Boolean = false,
     val candleLimit: Int = 120
 ) {
     init {

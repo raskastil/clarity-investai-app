@@ -21,7 +21,8 @@ internal data class MoexListing(val board: String, val symbol: String, val name:
 
 internal val moexListings = listOf(
     MoexListing("TQBR", "SBER", "Сбербанк"),
-    MoexListing("TQBR", "LKOH", "Лукойл")
+    MoexListing("TQBR", "LKOH", "Лукойл"),
+    MoexListing("TQBR", "VTBR", "ВТБ")
 )
 
 internal data class MoexPrice(val price: BigDecimal, val previousClose: BigDecimal?)
