@@ -31,7 +31,17 @@ jobs:
       - uses: android-actions/setup-android@v3
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - run: ./gradlew --no-daemon :api-client:check :backend:check :backend:installDist :android-app:testDebugUnitTest :android-app:assembleDebug
-      - run: docker compose config --quiet
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate contract examples
+        run: |
+          python3 -m pip install 'PyYAML==6.0.3' 'jsonschema==4.19.2'
+          python3 scripts/check-contract.py
+      - name: Validate Compose profiles
+        run: |
+          docker compose --env-file .env.example config --quiet
+          docker compose --env-file .env.example --profile ollama config --quiet
       - name: Verify demo API and PostgreSQL migrations
         run: |
           backend/build/install/backend/bin/backend > /tmp/invest-api.log 2>&1 &

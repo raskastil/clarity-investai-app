@@ -25,25 +25,25 @@ services:
       MARKET_MOEX_QUOTES: ${MARKET_MOEX_QUOTES:-false}
       MARKET_MOEX_HISTORY: ${MARKET_MOEX_HISTORY:-false}
       MARKET_MOEX_DELAYED: ${MARKET_MOEX_DELAYED:-true}
-      MARKET_KRAKEN: ${MARKET_KRAKEN:-true}
-      MARKET_CBR: ${MARKET_CBR:-true}
+      MARKET_KRAKEN: ${MARKET_KRAKEN:-false}
+      MARKET_CBR: ${MARKET_CBR:-false}
       ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-deterministic}
       ASSISTANT_PROVIDER_MODEL: ${ASSISTANT_PROVIDER_MODEL:-}
       ASSISTANT_PROVIDER_BASE_URL: ${ASSISTANT_PROVIDER_BASE_URL:-}
       ASSISTANT_PROVIDER_API_KEY: ${ASSISTANT_PROVIDER_API_KEY:-}
       ASSISTANT_PROVIDER_TIMEOUT_MS: ${ASSISTANT_PROVIDER_TIMEOUT_MS:-1200}
       ASSISTANT_REMOTE_OWNER_IDS: ${ASSISTANT_REMOTE_OWNER_IDS:-}
-      INVEST_SMTP_HOST: mailpit
-      INVEST_SMTP_PORT: 1025
-      INVEST_SMTP_SECURITY: PLAIN
-      INVEST_SMTP_FROM: invest-navigator@example.test
+      INVEST_SMTP_HOST: ${INVEST_SMTP_HOST:-mailpit}
+      INVEST_SMTP_PORT: ${INVEST_SMTP_PORT:-1025}
+      INVEST_SMTP_SECURITY: ${INVEST_SMTP_SECURITY:-PLAIN}
+      INVEST_SMTP_FROM: ${INVEST_SMTP_FROM:-clarity@example.test}
+      INVEST_SMTP_USER:
+      INVEST_SMTP_PASSWORD:
     ports:
       - "127.0.0.1:18080:8080"
     depends_on:
       postgres:
         condition: service_healthy
-      mailpit:
-        condition: service_started
   mailpit:
     image: axllent/mailpit:v1.24.2
     ports:
