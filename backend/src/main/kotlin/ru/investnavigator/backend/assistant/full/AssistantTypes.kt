@@ -8,9 +8,11 @@ import java.util.UUID
 
 enum class AssistantMode { BEGINNER, PRO }
 enum class AssistantContextKind { INSTRUMENT, PORTFOLIO }
+enum class AssistantChartRange(internal val days: Long) { DAY(1), WEEK(7), MONTH(30), QUARTER(90), YEAR(365) }
 enum class AssistantSourceKind { SYNTHETIC, EXCHANGE, AGGREGATOR, MANUAL }
 enum class AssistantFreshness { SNAPSHOT, FRESH, DELAYED, STALE, UNAVAILABLE }
 enum class AssistantChangePeriod { PREVIOUS_CLOSE, ROLLING_24H }
+enum class AssistantQuoteUnavailableReason { NO_DATA, PROVIDER_UNAVAILABLE, UNSUPPORTED }
 enum class AssistantAssetKind { STOCK, FUND, CRYPTO }
 enum class AssistantRiskLevel { CONSERVATIVE, BALANCED, AGGRESSIVE }
 
@@ -30,6 +32,8 @@ data class AssistantMessageRequest(
     val instrumentId: String? = null,
     val context: AssistantContext? = null,
     val mode: AssistantMode? = null,
+    val chartRange: AssistantChartRange? = null,
+    val sessionDate: LocalDate? = null,
 )
 
 data class AssistantSource(
@@ -48,6 +52,7 @@ data class AssistantQuote(
     val previousClose: AssistantMoney? = null,
     val changePercent: BigDecimal? = null,
     val changePeriod: AssistantChangePeriod? = null,
+    val unavailableReason: AssistantQuoteUnavailableReason? = null,
 )
 
 data class AssistantCandle(
@@ -57,6 +62,7 @@ data class AssistantCandle(
     val high: BigDecimal,
     val close: BigDecimal,
     val complete: Boolean,
+    val open: BigDecimal? = null,
 )
 
 data class AssistantCandleSeries(

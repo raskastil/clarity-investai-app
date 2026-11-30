@@ -68,7 +68,7 @@ class AssistantService(
             is AssistantReservation.Existing -> reservation.turn
             is AssistantReservation.Claimed -> {
                 val question = request.question(reservation.conversationContext)
-                val draft = draft(owner, question)
+                val draft = draft(owner, question, reservation.mode)
                 val (sections, status) = orderSections(owner, question.intent, draft)
                 val answer = message(owner, reservation, question, draft, sections, status)
                 if (storeCall { store.complete(owner.id, conversationId, reservation, answer) }) {
@@ -81,19 +81,36 @@ class AssistantService(
         }
     }
 
-    private suspend fun draft(owner: AssistantOwner, question: AssistantQuestion): AssistantDraft = when (question.intent) {
+    private suspend fun draft(
+        owner: AssistantOwner,
+        question: AssistantQuestion,
+        mode: AssistantMode,
+    ): AssistantDraft = when (question.intent) {
         AssistantIntent.INSTRUMENT -> coroutineScope {
             val id = checkNotNull(question.instrumentId)
-            val quote = async { lookup(PREFETCH_TIMEOUT_MS) { resolvers.quote(owner, id) } }
-            val candles = async { lookup(PREFETCH_TIMEOUT_MS) { resolvers.candles(owner, id, ASSISTANT_CANDLE_LIMIT) } }
-            marketDraft(id, quote.await(), candles.await())
+            val focus = question.marketFocus
+            val quote = if (focus?.sessionDate == null) {
+                async { lookup(PREFETCH_TIMEOUT_MS) { resolvers.quote(owner, id) } }
+            } else null
+            val candles = async {
+                lookup(PREFETCH_TIMEOUT_MS) { resolvers.candles(owner, id, focus?.candleLimit ?: ASSISTANT_CANDLE_LIMIT) }
+            }
+            marketDraft(id, quote?.await(), candles.await(), focus, mode)
         }
         AssistantIntent.PORTFOLIO -> coroutineScope {
             val portfolio = async { lookup(PREFETCH_TIMEOUT_MS) { resolvers.portfolio(owner.id) } }
             val risk = async { lookup(PREFETCH_TIMEOUT_MS) { resolvers.risk(owner.id) } }
             portfolioDraft(portfolio.await(), risk.await())
         }
-        AssistantIntent.DEFINITION -> AssistantDraft(listOf(AssistantSection("DEFINITION", checkNotNull(question.definition))))
+        AssistantIntent.DEFINITION -> AssistantDraft(
+            listOf(AssistantSection("DEFINITION", checkNotNull(question.definition))),
+            questions = listOf("Показать пример на графике или в портфеле?"),
+        )
+        AssistantIntent.RISK_GUIDANCE -> AssistantDraft(
+            listOf(AssistantSection("RISK_GUIDANCE", "Будущая доходность не гарантирована. Цена может снизиться, " +
+                "и часть вложений можно потерять. Я могу помочь разобраться в данных и рисках перед решением.")),
+            questions = question.questions,
+        )
         AssistantIntent.CLARIFY -> AssistantDraft(
             listOf(AssistantSection("CLARIFY", "Для разбора нужен однозначный контекст инструмента.")),
             questions = question.questions, status = AssistantAnswerStatus.CLARIFICATION_REQUIRED,
@@ -204,6 +221,10 @@ class AssistantService(
         }
         context?.validate()
         if (instrumentId != null && context != null && context.instrumentId != instrumentId) invalidAssistantRequest()
+        if ((chartRange != null || sessionDate != null) && (context?.instrumentId ?: instrumentId) == null) {
+            invalidAssistantRequest()
+        }
+        if (sessionDate?.year?.let { it !in 1..9_999 } == true) invalidAssistantRequest()
     }
 
     private fun AssistantContext.validate() {

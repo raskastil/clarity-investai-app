@@ -21,6 +21,8 @@ import ru.investnavigator.backend.ensureRequestId
 import ru.investnavigator.backend.sendError
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
 import java.util.UUID
 
 fun Route.assistantRoutes(
@@ -61,6 +63,8 @@ fun Route.assistantRoutes(
                         instrumentId = json.string("instrumentId"),
                         context = json.context(),
                         mode = json.string("mode")?.let { parseEnum<AssistantMode>(it) },
+                        chartRange = json.string("chartRange")?.let { parseEnum<AssistantChartRange>(it) },
+                        sessionDate = json.string("sessionDate")?.sessionDate(),
                     )
                     respondAssistant(service.send(owner, id, request), HttpStatusCode.Created)
                 }
@@ -71,6 +75,7 @@ fun Route.assistantRoutes(
 
 private val routeGson = GsonBuilder().setStrictness(Strictness.STRICT).create()
 private val canonicalUuid = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+private val isoDate = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
 private const val MAX_BODY_BYTES = 4_096
 
 private suspend fun ApplicationCall.assistantRequest(
@@ -128,6 +133,15 @@ private inline fun <reified T : Enum<T>> parseEnum(value: String): T =
 
 private fun String?.uuid(): UUID =
     if (this != null && canonicalUuid.matches(this)) UUID.fromString(this) else invalidAssistantRequest()
+
+private fun String.sessionDate(): LocalDate {
+    if (!isoDate.matches(this)) invalidAssistantRequest()
+    return try {
+        LocalDate.parse(this)
+    } catch (_: DateTimeParseException) {
+        invalidAssistantRequest()
+    }
+}
 
 private suspend fun ApplicationCall.respondAssistant(body: Any, status: HttpStatusCode = HttpStatusCode.OK) {
     respondText(routeGson.toJson(body), ContentType.Application.Json, status)

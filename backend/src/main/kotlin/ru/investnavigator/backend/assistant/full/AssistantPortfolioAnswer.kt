@@ -24,7 +24,8 @@ internal fun portfolioDraft(portfolio: AssistantPortfolio?, risk: AssistantRisk?
     return AssistantDraft(
         listOfNotNull(concentration, allocation, overview, riskSection, AssistantSection("LIMITS", limits)),
         warnings = warnings,
-        questions = if (overview == null) listOf("Объяснить, как считаются доли и концентрация?") else emptyList(),
+        questions = if (overview == null) listOf("Что такое концентрация портфеля?")
+        else listOf("Что такое концентрация портфеля?", "Что такое диверсификация?"),
         status = if (warnings.isEmpty()) AssistantAnswerStatus.COMPLETE else AssistantAnswerStatus.DEGRADED,
         providerInputAllowed = true,
     )

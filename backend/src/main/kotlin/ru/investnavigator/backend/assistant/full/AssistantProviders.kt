@@ -49,7 +49,9 @@ class AssistantProviderConfig(
     private val apiKey: String? = null,
     private val timeoutMillis: Long = 1_200,
 ) {
-    fun createProvider(): AssistantProvider {
+    fun createProvider(): AssistantProvider = createProvider(OkHttpClient.Builder())
+
+    internal fun createProvider(http: OkHttpClient.Builder): AssistantProvider {
         if (mode == AssistantProviderMode.DETERMINISTIC) {
             return InactiveProvider(AssistantModeStatus(mode, AssistantProviderStatus.DISABLED))
         }
@@ -59,7 +61,7 @@ class AssistantProviderConfig(
         ) {
             return InactiveProvider(AssistantModeStatus(mode, AssistantProviderStatus.MISCONFIGURED))
         }
-        return HttpAssistantProvider(mode, endpoint, model, apiKey, timeoutMillis)
+        return HttpAssistantProvider(mode, endpoint, model, apiKey, timeoutMillis, http)
     }
 
     private fun endpoint(): HttpUrl? {
@@ -89,7 +91,7 @@ class AssistantProviderConfig(
         fun fromEnvironment(value: (String) -> String? = System::getenv): AssistantProviderConfig {
             val mode = when (value("ASSISTANT_PROVIDER")?.lowercase(Locale.ROOT)) {
                 "ollama" -> AssistantProviderMode.OLLAMA
-                "openai", "openai-compatible" -> AssistantProviderMode.OPENAI_COMPATIBLE
+                "openai", "openai-compatible", "openai_compatible" -> AssistantProviderMode.OPENAI_COMPATIBLE
                 else -> AssistantProviderMode.DETERMINISTIC
             }
             return AssistantProviderConfig(
@@ -113,10 +115,11 @@ private class HttpAssistantProvider(
     private val model: String,
     private val apiKey: String?,
     timeoutMillis: Long,
+    httpBuilder: OkHttpClient.Builder,
 ) : AssistantProvider {
     override val modeStatus = AssistantModeStatus(mode, AssistantProviderStatus.CONFIGURED)
     private val gson = GsonBuilder().setStrictness(Strictness.STRICT).create()
-    private val http = OkHttpClient.Builder()
+    private val http = httpBuilder
         .callTimeout(timeoutMillis, TimeUnit.MILLISECONDS)
         .connectTimeout(timeoutMillis, TimeUnit.MILLISECONDS)
         .followRedirects(false)

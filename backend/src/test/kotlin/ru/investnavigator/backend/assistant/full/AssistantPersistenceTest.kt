@@ -196,15 +196,28 @@ class AssistantPersistenceTest {
                     return client.send(request.build(), HttpResponse.BodyHandlers.ofString())
                 }
                 assertEquals(401, send(path, token = null).statusCode())
-                val payload = """{"id":"${messageId}","text":"Почему изменилась цена SBER?","instrumentId":"${SBER}"}"""
+                val payload = """
+                    {"id":"${messageId}","text":"Что произошло с акциями Сбербанка сегодня? Объясни, что показывает график.",
+                     "context":{"kind":"INSTRUMENT","instrumentId":"${SBER}"},
+                     "chartRange":"WEEK","sessionDate":"2026-10-30","mode":"PRO"}
+                """.trimIndent()
                 val answer = send(path, payload)
                 assertEquals(answer.body(), 201, answer.statusCode())
                 assertTrue(answer.headers().firstValue("X-Request-ID").isPresent)
                 val json = JsonParser.parseString(answer.body()).asJsonObject.getAsJsonObject("assistant")
                 assertEquals(json.get("text"), json.get("answerText"))
                 assertEquals("DEMO", json.get("label").asString)
+                assertEquals("PRO", json.get("mode").asString)
+                assertContains(json.get("text").asString, "Цена открытия — 255,10 ₽")
+                assertEquals("session", json.getAsJsonArray("evidence")[0].asJsonObject.get("id").asString)
+                assertEquals("2026-10-30", json.getAsJsonArray("evidence")[0].asJsonObject.get("through").asString)
                 assertEquals(JsonParser.parseString(answer.body()), JsonParser.parseString(send(path, payload).body()))
                 assertEquals("[]", send(path, token = "test-another").body())
+                assertEquals(409, send(path, payload.replace("WEEK", "MONTH")).statusCode())
+                assertEquals(409, send(path, payload.replace("2026-10-30", "2026-10-29")).statusCode())
+                assertEquals(409, send(path, payload.replace("PRO", "BEGINNER")).statusCode())
+                assertEquals(400, send(path, payload.replace("2026-10-30", "2026-02-30")).statusCode())
+                assertEquals(400, send(path, payload.replace("WEEK", "ALL")).statusCode())
                 assertEquals(400, send("/v1/chat/conversations/1-1-1-1-1/messages").statusCode())
                 assertEquals(400, send(path + "?limit=1000000").statusCode())
                 assertEquals(400, send(path, """{"id":"${UUID.randomUUID()}","text":"${"x".repeat(601)}"}""").statusCode())

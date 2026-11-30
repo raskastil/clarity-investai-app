@@ -16,6 +16,7 @@ import ru.investnavigator.backend.assistant.full.AssistantMoney
 import ru.investnavigator.backend.assistant.full.AssistantOwner
 import ru.investnavigator.backend.assistant.full.AssistantPortfolio
 import ru.investnavigator.backend.assistant.full.AssistantQuote
+import ru.investnavigator.backend.assistant.full.AssistantQuoteUnavailableReason
 import ru.investnavigator.backend.assistant.full.AssistantResolvers
 import ru.investnavigator.backend.assistant.full.AssistantRisk
 import ru.investnavigator.backend.assistant.full.AssistantRiskLevel
@@ -39,6 +40,7 @@ internal class AssistantData(
                 previousClose = quote.previousClose?.assistantMoney(),
                 changePercent = quote.changePercent?.toBigDecimal(),
                 changePeriod = quote.changePeriod?.let { AssistantChangePeriod.valueOf(it.name) },
+                unavailableReason = quote.unavailableReason?.let { AssistantQuoteUnavailableReason.valueOf(it.name) },
             )
         }
     }
@@ -53,8 +55,9 @@ internal class AssistantData(
                     AssistantCandle(
                         candle.timestamp.toInstant(), date, candle.low.toBigDecimal(),
                         candle.high.toBigDecimal(), candle.close.toBigDecimal(), complete = true,
+                        open = candle.open.toBigDecimal(),
                     )
-                }.takeLast(limit)
+                }.sortedBy { it.asOf }.takeLast(limit)
                 AssistantCandleSeries(series.instrumentId, series.currency, series.source.assistantSource(), completed)
             }
         }
