@@ -321,11 +321,10 @@ internal class ChartDisplayState {
     val viewports = mutableMapOf<Pair<ChartRange, CandleInterval>, ChartViewport>()
     private val selections = mutableStateMapOf<ChartRange, OffsetDateTime>()
 
-    fun selectedIndex(candles: List<Candle>): Int {
-        val timestamp = selections[range]
-        val index = if (timestamp != null) candles.indexOfFirst { it.timestamp == timestamp } else -1
-        return if (index == -1) candles.lastIndex else index
-    }
+    fun crosshairIndex(candles: List<Candle>): Int =
+        selections[range]?.let { selected -> candles.indexOfFirst { it.timestamp == selected } } ?: -1
+
+    fun selectedIndex(candles: List<Candle>): Int = crosshairIndex(candles).takeIf { it >= 0 } ?: candles.lastIndex
 
     fun select(candles: List<Candle>, index: Int) {
         if (index == candles.lastIndex) selections.remove(range)
@@ -515,7 +514,7 @@ private fun PriceChart(series: CandleSeries, pro: Boolean, dark: Boolean, displa
             dark = dark, background = MaterialTheme.colorScheme.background, accent = MaterialTheme.colorScheme.primary,
             useCandles = candlesMode, showVolume = pro && hasVolume && display.volume,
             showAverage = pro && candles.size >= 20 && display.average,
-            selected = display.selectedIndex(candles), viewport = display.viewports[rangeKey], description = description,
+            selected = display.crosshairIndex(candles), viewport = display.viewports[rangeKey], description = description,
             onViewport = {
                 if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) display.viewports[rangeKey] = it
             },

@@ -86,14 +86,14 @@ function publishViewport() {
 
 chart.timeScale().subscribeVisibleLogicalRangeChange(publishViewport);
 
-function restoreViewport(position) {
+function restoreViewport(position, advance) {
     if (!position) {
         chart.timeScale().fitContent();
         return;
     }
     const anchor = typeof points[0]?.time === "number" ? Number(position.anchor) : position.anchor;
     const index = points.findIndex(({ time }) => time >= anchor);
-    const offset = index === -1 ? points.length - 1 : index;
+    const offset = (index === -1 ? points.length - 1 : index) + advance;
     chart.timeScale().setVisibleLogicalRange({ from: position.from + offset, to: position.to + offset });
 }
 
@@ -182,7 +182,13 @@ function averagePoint(bar, index, bars) {
 function updateSeries(bars, initialViewport) {
     const start = firstChange(bars);
     const previousViewport = viewport() || initialViewport;
+    let advance = 0;
     if (start === -1) {
+        const range = chart.timeScale().getVisibleLogicalRange();
+        if (points.length && range && range.to >= points.length - 1.5) {
+            const last = points.at(-1).time;
+            advance = bars.filter(({ time }) => time > last).length;
+        }
         candleSeries.setData(bars);
         lineSeries.setData(bars.map(linePoint));
         volumeSeries.setData(bars.map(volumePoint));
@@ -198,7 +204,7 @@ function updateSeries(bars, initialViewport) {
     }
     points = bars;
     timeIndexes = new Map(bars.map(({ time }, index) => [timeKey(time), index]));
-    if (start === -1) restoreViewport(previousViewport);
+    if (start === -1) restoreViewport(previousViewport, advance);
 }
 
 window.renderChart = (bars, options, nextRevision, selected, initialViewport) => {

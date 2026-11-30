@@ -16,6 +16,7 @@ import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import socket
 from urllib.parse import parse_qs, unquote, urlsplit
 
 
@@ -80,6 +81,7 @@ def proxy(upstream_port, phase_file):
                         self.send_header(key, value)
                 self.send_header("Content-Length", str(len(payload)))
                 self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
                 self.end_headers()
                 self.wfile.write(payload)
             except (BrokenPipeError, ConnectionResetError):
@@ -106,8 +108,14 @@ def main():
     args = parser.parse_args()
     if args.listen_port == args.upstream_port:
         parser.error("The fixture and upstream require different ports")
-    with ThreadingHTTPServer(("127.0.0.1", args.listen_port), proxy(args.upstream_port, args.phase_file)) as server:
-        print(f"Chart fixture listening at http://127.0.0.1:{args.listen_port}", flush=True)
+    with ThreadingHTTPServer(("127.0.0.1", args.listen_port), proxy(args.upstream_port, args.phase_file),
+                             bind_and_activate=False) as server:
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            server.allow_reuse_address = False
+            server.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        server.server_bind()
+        server.server_activate()
+        print(f"Chart fixture listening at http://127.0.0.1:{server.server_port}", flush=True)
         server.serve_forever()
 
 

@@ -87,3 +87,13 @@ test("route handoff and trimmed history restore a date-anchored logical range", 
     assert.equal(calls.fits, 0);
     assert.equal(calls.sets, 8);
 });
+
+test("a rolling history window keeps the latest bar visible when already at the right edge", () => {
+    const { window, calls, timeScale } = chartFixture();
+    const bars = Array.from({ length: 20 }, (_, index) => bar(index + 1, 260));
+    window.renderChart(bars, options, 1, -1, { anchor: bars[15].time, from: -4, to: 4 });
+    window.renderChart([...bars.slice(2), bar(21, 275.50)], options, 2, -1, null);
+    assert.deepEqual(calls.bridges.at(-1), [2, bars[16].time, -4, 4]);
+    assert.equal(timeScale.getVisibleLogicalRange().to, 18);
+    assert.equal(calls.fits, 0);
+});
