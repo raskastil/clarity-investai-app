@@ -4,6 +4,63 @@
 и ИИ-помощником. Учебные сделки записываются в журнал. При установке поверх
 совместимой сборки Android сохраняет данные приложения `ru.investnavigator.app`.
 
+## Скриншоты Clarity
+
+На снимках показан демо-счёт с учебными данными.
+
+<table>
+  <tr>
+    <td align="center">
+      <a href="docs/qa/clarity/01-onboarding-lite.png"><img src="docs/qa/clarity/01-onboarding-lite.png" width="240" alt="Настройка Lite с линейным графиком"></a><br>
+      Настройка Lite с линейным графиком
+    </td>
+    <td align="center">
+      <a href="docs/qa/clarity/02-onboarding-pro.png"><img src="docs/qa/clarity/02-onboarding-pro.png" width="240" alt="Настройка Pro со свечным графиком"></a><br>
+      Настройка Pro со свечным графиком
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <a href="docs/qa/clarity/03-demo-portfolio.png"><img src="docs/qa/clarity/03-demo-portfolio.png" width="240" alt="Учебный портфель в режиме Lite"></a><br>
+      Учебный портфель в режиме Lite
+    </td>
+    <td align="center">
+      <a href="docs/qa/clarity/04-demo-holdings.png"><img src="docs/qa/clarity/04-demo-holdings.png" width="240" alt="Активы учебного портфеля и позиция SBER"></a><br>
+      Активы учебного портфеля и позиция SBER
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <a href="docs/qa/clarity/05-sber-chart-lite.png"><img src="docs/qa/clarity/05-sber-chart-lite.png" width="240" alt="Полный линейный график SBER за три месяца"></a><br>
+      Полный линейный график SBER за три месяца
+    </td>
+    <td align="center">
+      <a href="docs/qa/clarity/06-sber-context-chat.png"><img src="docs/qa/clarity/06-sber-context-chat.png" width="240" alt="Разбор SBER в чате с контекстом графика"></a><br>
+      Разбор SBER в чате с контекстом графика
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <a href="docs/qa/clarity/08-demo-profile.png"><img src="docs/qa/clarity/08-demo-profile.png" width="240" alt="Учебный профиль с повторным онбордингом"></a><br>
+      Учебный профиль с повторным онбордингом
+    </td>
+    <td align="center">
+      <a href="docs/qa/clarity/07-sber-chart-pro.png"><img src="docs/qa/clarity/07-sber-chart-pro.png" width="240" alt="Полный свечной график SBER в режиме Pro"></a><br>
+      Полный свечной график SBER в режиме Pro
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <a href="docs/qa/clarity/10-sber-demo-order-book.png"><img src="docs/qa/clarity/10-sber-demo-order-book.png" width="240" alt="Учебный стакан SBER с ценами и объёмом"></a><br>
+      Учебный стакан SBER с ценами и объёмом
+    </td>
+    <td align="center">
+      <a href="docs/qa/clarity/09-demo-trade-review.png"><img src="docs/qa/clarity/09-demo-trade-review.png" width="240" alt="Проверка учебной продажи 20 акций SBER"></a><br>
+      Проверка учебной продажи 20 акций SBER
+    </td>
+  </tr>
+</table>
+
 ## Первый запуск
 
 1. Выберите опыт, режим Lite или Pro, уровень риска и предпочтения по рынкам.
