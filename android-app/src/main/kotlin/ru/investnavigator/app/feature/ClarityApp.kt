@@ -238,6 +238,7 @@ private fun FeatureNavigation(state: FeatureState, model: FeatureViewModel, dark
 
     BoxWithConstraints {
         val useRail = maxWidth >= 720.dp
+        val compactModeLabel = maxWidth < 360.dp || LocalDensity.current.fontScale > 1.15f
         Scaffold(
             topBar = {
                 if (tab != null) {
@@ -272,7 +273,7 @@ private fun FeatureNavigation(state: FeatureState, model: FeatureViewModel, dark
                                     .semantics { contentDescription = modeDescription },
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             ) {
-                                Text(if (maxWidth < 360.dp || LocalDensity.current.fontScale > 1.15f) modeName else modeDescription)
+                                Text(if (compactModeLabel) modeName else modeDescription)
                             }
                         }
                     }

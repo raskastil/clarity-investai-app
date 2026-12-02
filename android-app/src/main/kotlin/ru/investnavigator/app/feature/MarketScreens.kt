@@ -281,8 +281,8 @@ internal fun InstrumentScreen(
             Surface(color = MaterialTheme.colorScheme.surface) {
                 Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
                     ClarityActions(
-                        primary = R.string.clarity_screen_trade_sell, primaryTag = "trade_sell", onPrimary = { trade(TradeSide.SELL) },
-                        secondary = R.string.clarity_screen_trade_buy, secondaryTag = "trade_buy", onSecondary = { trade(TradeSide.BUY) },
+                        primary = R.string.feature_buy, primaryTag = "trade_buy", onPrimary = { trade(TradeSide.BUY) },
+                        secondary = R.string.feature_sell, secondaryTag = "trade_sell", onSecondary = { trade(TradeSide.SELL) },
                         enabled = state.capabilities?.portfolioWrites != false && !state.busy,
                     )
                     if (state.capabilities?.portfolioWrites == false) {

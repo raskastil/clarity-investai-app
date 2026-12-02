@@ -58,8 +58,6 @@
     <string name="clarity_screen_mode_lite">Lite</string>
     <string name="clarity_screen_mode_pro">Pro</string>
     <string name="clarity_screen_mode_switch">Режим %1$s. Переключить на %2$s</string>
-    <string name="clarity_screen_trade_buy">Симуляция покупки</string>
-    <string name="clarity_screen_trade_sell">Симуляция продажи</string>
     <string name="clarity_screen_trade_simulator">Учебная сделка. Средства не списываются, заявки на биржу не отправляются.</string>
     <string name="clarity_screen_trade_quantity">Количество, %1$s</string>
     <string name="clarity_screen_trade_owned">В портфеле — %1$s %2$s</string>
