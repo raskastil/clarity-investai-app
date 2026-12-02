@@ -57,7 +57,7 @@ internal fun ClarityActions(
                 Text(stringResource(secondary), textAlign = TextAlign.Center)
             }
         }
-        if (stackClarityActions(maxWidth)) {
+        if (maxWidth < 300.dp || LocalDensity.current.fontScale > 1.15f) {
             Column(verticalArrangement = Arrangement.spacedBy(ClaritySpacing.item)) {
                 primaryButton(Modifier.fillMaxWidth())
                 secondaryButton(Modifier.fillMaxWidth())

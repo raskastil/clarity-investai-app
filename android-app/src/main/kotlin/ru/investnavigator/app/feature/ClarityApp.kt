@@ -483,6 +483,7 @@ internal fun FeatureColumn(
     tag: String,
     back: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    compactHeader: Boolean = false,
     titleAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -495,18 +496,25 @@ internal fun FeatureColumn(
                 .fillMaxHeight()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = ClaritySpacing.screen, vertical = if (titleAction == null) ClaritySpacing.section else 8.dp),
-            verticalArrangement = Arrangement.spacedBy(ClaritySpacing.item),
+                .padding(horizontal = ClaritySpacing.screen, vertical = if (titleAction == null && !compactHeader) ClaritySpacing.section else 8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compactHeader) 6.dp else ClaritySpacing.item),
         ) {
-            if (back != null) TextButton(
+            if (!compactHeader && back != null) TextButton(
                 onClick = back, modifier = Modifier.heightIn(min = ClaritySpacing.touch).testTag("navigate_back"),
             ) {
                 Text(stringResource(R.string.feature_back))
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (compactHeader && back != null) TextButton(onClick = back, modifier = Modifier.testTag("navigate_back")) {
+                    Text(stringResource(R.string.feature_back))
+                }
                 Text(
                     stringResource(title), Modifier.weight(1f).semantics { heading() },
-                    style = if (titleAction == null) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall,
+                    style = when {
+                        compactHeader -> MaterialTheme.typography.titleMedium
+                        titleAction != null -> MaterialTheme.typography.headlineSmall
+                        else -> MaterialTheme.typography.headlineMedium
+                    },
                     fontWeight = FontWeight.Bold,
                 )
                 titleAction?.invoke()

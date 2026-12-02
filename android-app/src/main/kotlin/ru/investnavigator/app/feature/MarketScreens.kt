@@ -188,7 +188,7 @@ internal fun InstrumentScreen(
     val result = state.charts[chart] ?: ResultState()
     val retryChart = WatchChart(model, chart, state.profile?.id)
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        FeatureColumn(R.string.feature_instrument, "instrument_screen", back, Modifier.weight(1f)) {
+        FeatureColumn(R.string.feature_instrument, "instrument_screen", back, Modifier.weight(1f), compactHeader = true) {
             ActionStatus(state)
             ResultBlock(state.instruments[id] ?: ResultState(), retryChart) { (instrument, quote) ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -209,21 +209,29 @@ internal fun InstrumentScreen(
                         }
                     }
                 }
-                Text(instrument.symbol, style = MaterialTheme.typography.labelLarge)
                 val type = when (instrument.kind) {
                     InstrumentKind.STOCK -> R.string.clarity_screen_stock_type
                     InstrumentKind.FUND -> R.string.clarity_screen_fund_type
                     InstrumentKind.CRYPTO -> R.string.clarity_screen_crypto_type
                 }
                 Text(
-                    stringResource(R.string.clarity_screen_instrument_market, stringResource(type), instrument.marketId),
+                    instrument.symbol + " · " + stringResource(R.string.clarity_screen_instrument_market, stringResource(type), instrument.marketId),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                HorizontalDivider()
-                ResultBlock(quote, retryChart) { QuoteHeader(it, instrument.kind) }
+                ResultBlock(quote, retryChart) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { QuoteHeader(it, instrument.kind) }
+                }
 
                 FeatureCard {
                     SectionTitle(R.string.feature_chart)
+                    ChartRangePicker(display)
+                    ChartModePicker(pro, display)
+                    ChartStatus(result, retryChart)
+                    result.value?.let { series ->
+                        if (series.candles.isNotEmpty()) {
+                            PriceChart(series, pro, dark, display, Modifier.fillMaxWidth().height(248.dp))
+                        }
+                    }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (onOpenFullChart != null) {
                             ChartControl(R.string.feature_full_chart, "open_full_chart", onOpenFullChart)
@@ -232,12 +240,8 @@ internal fun InstrumentScreen(
                             ChartControl(R.string.feature_market_depth, "open_market_depth", onOpenDepth)
                         }
                     }
-                    ChartRangePicker(display)
-                    ChartModePicker(pro, display)
-                    ChartStatus(result, retryChart)
                     result.value?.let { series ->
                         if (series.candles.isNotEmpty()) {
-                            PriceChart(series, pro, dark, display, Modifier.fillMaxWidth().height(248.dp))
                             ChartOverlays(series, pro, display)
                             ChartDetails(series, pro, display)
                         }
