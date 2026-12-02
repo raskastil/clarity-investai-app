@@ -249,6 +249,20 @@ private fun FeatureNavigation(state: FeatureState, model: FeatureViewModel, dark
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             ClarityWordmark(Modifier.weight(1f))
+                            if (profile.demo && tab == FeatureTab.PORTFOLIO) {
+                                Surface(
+                                    Modifier.testTag("demo_account_badge"),
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    shape = MaterialTheme.shapes.small,
+                                ) {
+                                    Text(
+                                        stringResource(R.string.feature_demo_account_badge),
+                                        Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                }
+                            }
                             OutlinedButton(
                                 onClick = { model.changeMode() }, enabled = !state.busy,
                                 shape = MaterialTheme.shapes.small,
@@ -469,6 +483,7 @@ internal fun FeatureColumn(
     tag: String,
     back: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    titleAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(modifier.fillMaxSize().testTag(tag)) {
@@ -480,7 +495,7 @@ internal fun FeatureColumn(
                 .fillMaxHeight()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = ClaritySpacing.screen, vertical = ClaritySpacing.section),
+                .padding(horizontal = ClaritySpacing.screen, vertical = if (titleAction == null) ClaritySpacing.section else 8.dp),
             verticalArrangement = Arrangement.spacedBy(ClaritySpacing.item),
         ) {
             if (back != null) TextButton(
@@ -488,10 +503,14 @@ internal fun FeatureColumn(
             ) {
                 Text(stringResource(R.string.feature_back))
             }
-            Text(
-                stringResource(title), Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(title), Modifier.weight(1f).semantics { heading() },
+                    style = if (titleAction == null) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                titleAction?.invoke()
+            }
             content()
         }
     }
@@ -502,7 +521,8 @@ internal fun FeatureCard(
     colors: CardColors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Card(Modifier.fillMaxWidth(), colors = colors) {
+    Card(Modifier.fillMaxWidth(), colors = colors, shape = MaterialTheme.shapes.large,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(ClaritySpacing.screen), verticalArrangement = Arrangement.spacedBy(ClaritySpacing.item), content = content)
     }
 }

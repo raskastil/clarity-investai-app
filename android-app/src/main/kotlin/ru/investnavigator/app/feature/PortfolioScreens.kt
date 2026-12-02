@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -65,21 +66,9 @@ internal fun PortfolioScreen(
         HoldingsScreen(state, model, { showAssets = false }, instrument)
         return
     }
-    FeatureColumn(R.string.clarity_screen_main_portfolio, "portfolio_screen") {
-        if (profile.demo) {
-            Surface(
-                Modifier.testTag("demo_account_badge"),
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                shape = MaterialTheme.shapes.small,
-            ) {
-                Text(
-                    stringResource(R.string.feature_demo_account_badge),
-                    Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
-        }
+    FeatureColumn(R.string.clarity_screen_main_portfolio, "portfolio_screen", titleAction = {
+        TextButton(onClick = history, modifier = Modifier.testTag("open_ledger")) { Text(stringResource(R.string.feature_ledger)) }
+    }) {
         ActionStatus(state)
         state.pendingTrade?.let { request ->
             FeatureButton(R.string.feature_pending_trade, "portfolio_pending_trade", !state.busy) {
@@ -91,17 +80,40 @@ internal fun PortfolioScreen(
         ErrorLine(state.portfolio.error) { model.portfolio(true) }
         val overview = state.portfolio.value?.overview
         if (overview != null) PortfolioSummary(overview, pro = profile.mode == ExperienceMode.PRO)
-        ClarityActions(
-            R.string.clarity_screen_assets, "open_holdings", openHoldings,
-            R.string.feature_ledger, "open_ledger", history,
-        )
-        if (overview != null) {
-            if (overview.allocation.isNotEmpty()) {
-                HorizontalDivider()
+        if (overview != null && overview.allocation.isNotEmpty()) {
+            FeatureCard {
                 SectionTitle(R.string.feature_allocation)
                 AllocationRing(overview.allocation)
             }
-            HorizontalDivider()
+        }
+        FeatureCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { SectionTitle(R.string.clarity_screen_assets) }
+                TextButton(onClick = openHoldings, modifier = Modifier.testTag("open_holdings")) {
+                    Text(stringResource(R.string.clarity_all_holdings))
+                }
+            }
+            val positions = state.portfolio.value?.positions.orEmpty()
+            positions.forEach { position ->
+                HorizontalDivider()
+                Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { instrument(position.instrument.id) }
+                    .heightIn(min = ClaritySpacing.touch), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer) {
+                        Text(position.instrument.symbol.take(1), Modifier.padding(10.dp), style = MaterialTheme.typography.titleMedium)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(position.instrument.name, style = MaterialTheme.typography.titleSmall)
+                        Text("${position.instrument.symbol} · ${decimalText(position.quantity)}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(positionValue(position), Modifier.weight(.85f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                        style = MaterialTheme.typography.titleSmall.clarityNumbers())
+                }
+            }
+            if (state.portfolio.value != null && positions.isEmpty()) Text(stringResource(R.string.feature_no_holdings))
+        }
+        if (overview != null) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { SectionTitle(R.string.clarity_screen_ai_recommendations) }
                 val limitsLabel = stringResource(R.string.clarity_screen_ai_limits)
@@ -152,66 +164,76 @@ internal fun PortfolioScreen(
 
 @Composable
 private fun PortfolioSummary(overview: Overview, pro: Boolean) {
-    val colors = MaterialTheme.colorScheme
-    FeatureCard(colors = CardDefaults.cardColors(
-        containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
-    )) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    AccentPanel {
         Text(stringResource(R.string.feature_open_value), style = MaterialTheme.typography.labelLarge)
         Text(
-            moneyText(overview.openValue), Modifier.testTag("portfolio_value"),
+            moneyText(overview.openValue, 0), Modifier.testTag("portfolio_value"),
             style = MaterialTheme.typography.displaySmall.clarityNumbers(),
         )
-        Text(
-            stringResource(
-                R.string.feature_unrealized,
-                signed(overview.unrealizedGain.amount, moneyText(overview.unrealizedGain)),
-                signed(overview.unrealizedPercent, decimalText(overview.unrealizedPercent)),
-            ),
-            color = moveColor(overview.unrealizedGain.amount),
-            style = MaterialTheme.typography.bodyMedium.clarityNumbers(),
-        )
-        AnimatedVisibility(pro) {
-            Text(stringResource(R.string.clarity_screen_since_purchase), style = MaterialTheme.typography.bodySmall)
+        val action = stringResource(if (expanded) R.string.clarity_hide_details else R.string.clarity_show_details)
+        Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = action) { expanded = !expanded }
+            .heightIn(min = ClaritySpacing.touch).testTag("portfolio_details"),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Surface(shape = RoundedCornerShape(10.dp), color = Color(0xff20224f),
+                    contentColor = heroChange(overview.unrealizedGain.amount)) {
+                    Text(
+                        stringResource(R.string.clarity_screen_result_with_percent,
+                            signed(overview.unrealizedGain.amount, moneyText(overview.unrealizedGain, 0)),
+                            signed(overview.unrealizedPercent, decimalText(overview.unrealizedPercent))),
+                        Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.titleSmall.clarityNumbers(),
+                    )
+                }
+                Text(stringResource(R.string.clarity_unrealized_label), style = MaterialTheme.typography.bodySmall)
+            }
+            Text(if (expanded) "−" else "+", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleLarge)
         }
-        val dailyGain = overview.dailyGain
-        val dailyPercent = overview.dailyPercent
-        if (dailyGain != null && dailyPercent != null) {
-            val dailyLabel = if (overview.dailyBasis?.name == "DEMO_REFERENCE") R.string.clarity_screen_daily_reference
-            else R.string.clarity_screen_daily_result
-            Text(stringResource(dailyLabel), style = MaterialTheme.typography.bodySmall)
-            Text(
-                stringResource(R.string.clarity_screen_result_with_percent,
-                    signed(dailyGain.amount, moneyText(dailyGain)), signed(dailyPercent, decimalText(dailyPercent, 2))),
-                Modifier.testTag("portfolio_daily"), color = moveColor(dailyGain.amount),
-                style = MaterialTheme.typography.bodyLarge.clarityNumbers(),
-            )
-            overview.previousOpenValue?.let {
-                AnimatedVisibility(pro) {
-                    Text(stringResource(R.string.clarity_screen_daily_baseline, moneyText(it)),
+        if (expanded) {
+            AnimatedVisibility(pro) {
+                Text(stringResource(R.string.clarity_screen_since_purchase), style = MaterialTheme.typography.bodySmall)
+            }
+            val dailyGain = overview.dailyGain
+            val dailyPercent = overview.dailyPercent
+            if (dailyGain != null && dailyPercent != null) {
+                val dailyLabel = if (overview.dailyBasis?.name == "DEMO_REFERENCE") R.string.clarity_screen_daily_reference
+                else R.string.clarity_screen_daily_result
+                Text(stringResource(dailyLabel), style = MaterialTheme.typography.bodySmall)
+                Text(
+                    stringResource(R.string.clarity_screen_result_with_percent,
+                        signed(dailyGain.amount, moneyText(dailyGain)), signed(dailyPercent, decimalText(dailyPercent, 2))),
+                    Modifier.testTag("portfolio_daily"), color = heroChange(dailyGain.amount),
+                    style = MaterialTheme.typography.bodyLarge.clarityNumbers(),
+                )
+                overview.previousOpenValue?.let {
+                    AnimatedVisibility(pro) {
+                        Text(stringResource(R.string.clarity_screen_daily_baseline, moneyText(it)),
+                            style = MaterialTheme.typography.bodySmall.clarityNumbers())
+                    }
+                }
+            } else {
+                Text(stringResource(R.string.clarity_screen_daily_unavailable), style = MaterialTheme.typography.bodySmall)
+            }
+            AnimatedVisibility(pro) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.feature_cost_basis, moneyText(overview.costBasis)),
                         style = MaterialTheme.typography.bodySmall.clarityNumbers())
+                    Text(
+                        stringResource(R.string.feature_realized,
+                            signed(overview.realizedGain.amount, moneyText(overview.realizedGain))),
+                        style = MaterialTheme.typography.bodySmall.clarityNumbers(),
+                    )
                 }
             }
-        } else {
-            Text(stringResource(R.string.clarity_screen_daily_unavailable), style = MaterialTheme.typography.bodySmall)
-        }
-        AnimatedVisibility(pro) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.feature_cost_basis, moneyText(overview.costBasis)),
-                    style = MaterialTheme.typography.bodySmall.clarityNumbers())
-                Text(
-                    stringResource(R.string.feature_realized,
-                        signed(overview.realizedGain.amount, moneyText(overview.realizedGain))),
-                    style = MaterialTheme.typography.bodySmall.clarityNumbers(),
-                )
+            overview.coverage?.let { coverage ->
+                if (pro || coverage.pricedPositions < coverage.totalPositions) {
+                    Text(stringResource(R.string.feature_coverage, coverage.pricedPositions, coverage.totalPositions),
+                        style = MaterialTheme.typography.bodySmall)
+                }
             }
+            SourceLine(overview.source)
         }
-        overview.coverage?.let { coverage ->
-            if (pro || coverage.pricedPositions < coverage.totalPositions) {
-                Text(stringResource(R.string.feature_coverage, coverage.pricedPositions, coverage.totalPositions),
-                    style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        SourceLine(overview.source)
     }
 }
 
@@ -222,7 +244,8 @@ private fun AllocationRing(allocation: List<Allocation>) {
     val total = shares.sum()
     if (total <= 0f) return
 
-    val colors = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.secondary)
+    val colors = if (LocalClarityDark.current) listOf(Color(0xff858af0), Color(0xffa7b2fc), Color(0xffd5d9ff))
+        else listOf(Color(0xff484aa5), Color(0xff8792e6), Color(0xffc2caf0))
     var chosen by rememberSaveable { mutableStateOf<InstrumentKind?>(null) }
     val active = parts.indexOfFirst { it.kind == chosen }.coerceAtLeast(0)
     val activePart = parts[active]
@@ -234,84 +257,101 @@ private fun AllocationRing(allocation: List<Allocation>) {
     val previous = stringResource(R.string.clarity_screen_allocation_previous)
     val next = stringResource(R.string.clarity_screen_allocation_next)
     fun step(direction: Int) = select((active + direction + parts.size) % parts.size)
-    Box(
-        Modifier.fillMaxWidth().testTag("allocation_ring").semantics {
-            contentDescription = ringName
-            stateDescription = selection
-            if (parts.size > 1) customActions = listOf(
-                CustomAccessibilityAction(previous) { step(-1); true },
-                CustomAccessibilityAction(next) { step(1); true },
-            )
-        },
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(
-            Modifier.size(146.dp).clearAndSetSemantics {}
-                .pointerInput(parts) {
-                    detectTapGestures { tap ->
-                        val x = tap.x - size.width / 2f
-                        val y = tap.y - size.height / 2f
-                        val angle = ((Math.toDegrees(atan2(y.toDouble(), x.toDouble())) + 450) % 360).toFloat()
-                        var end = 0f
-                        val index = shares.indexOfFirst { share ->
-                            end += share * 360f / total
-                            angle < end
-                        }
-                        if (index >= 0) select(index)
-                    }
-                }
-                .pointerInput(parts, active) {
-                    val threshold = 24.dp.toPx()
-                    var drag = 0f
-                    detectHorizontalDragGestures(
-                        onDragStart = { drag = 0f },
-                        onDragEnd = {
-                            if (abs(drag) >= threshold) {
-                                step(if (drag < 0f) 1 else -1)
-                            }
-                        },
-                    ) { _, delta -> drag += delta }
-                },
-        ) {
-            var start = -90f
-            val inset = 11.dp.toPx()
-            val diameter = size.width - inset * 2
-            shares.forEachIndexed { index, share ->
-                val sweep = share * 360f / total
-                val width = (if (index == active) 20.dp else 12.dp).toPx()
-                val gap = if (parts.size == 1) 0f else minOf(2.5f, sweep / 2f)
-                drawArc(
-                    color = colors[parts[index].kind.ordinal], startAngle = start + gap / 2, sweepAngle = sweep - gap,
-                    useCenter = false, topLeft = Offset(inset, inset), size = Size(diameter, diameter), style = Stroke(width),
+    val ring: @Composable () -> Unit = {
+        Box(
+            Modifier.size(100.dp).testTag("allocation_ring").semantics {
+                contentDescription = ringName
+                stateDescription = selection
+                if (parts.size > 1) customActions = listOf(
+                    CustomAccessibilityAction(previous) { step(-1); true },
+                    CustomAccessibilityAction(next) { step(1); true },
                 )
-                start += sweep
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(
+                Modifier.fillMaxSize().clearAndSetSemantics {}
+                    .pointerInput(parts) {
+                        detectTapGestures { tap ->
+                            val x = tap.x - size.width / 2f
+                            val y = tap.y - size.height / 2f
+                            val angle = ((Math.toDegrees(atan2(y.toDouble(), x.toDouble())) + 450) % 360).toFloat()
+                            var end = 0f
+                            val index = shares.indexOfFirst { share ->
+                                end += share * 360f / total
+                                angle < end
+                            }
+                            if (index >= 0) select(index)
+                        }
+                    }
+                    .pointerInput(parts, active) {
+                        val threshold = 24.dp.toPx()
+                        var drag = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { drag = 0f },
+                            onDragEnd = {
+                                if (abs(drag) >= threshold) {
+                                    step(if (drag < 0f) 1 else -1)
+                                }
+                            },
+                        ) { _, delta -> drag += delta }
+                    },
+            ) {
+                var start = -90f
+                val inset = 11.dp.toPx()
+                val diameter = size.width - inset * 2
+                shares.forEachIndexed { index, share ->
+                    val sweep = share * 360f / total
+                    val width = (if (index == active) 20.dp else 12.dp).toPx()
+                    val gap = if (parts.size == 1) 0f else minOf(2.5f, sweep / 2f)
+                    drawArc(
+                        color = colors[parts[index].kind.ordinal], startAngle = start + gap / 2, sweepAngle = sweep - gap,
+                        useCenter = false, topLeft = Offset(inset, inset), size = Size(diameter, diameter), style = Stroke(width),
+                    )
+                    start += sweep
+                }
+            }
+            Text(
+                stringResource(R.string.clarity_screen_percent, decimalText(activePart.percent)),
+                Modifier.clearAndSetSemantics {},
+                style = MaterialTheme.typography.labelLarge.clarityNumbers(),
+            )
+        }
+    }
+    val legend: @Composable () -> Unit = {
+        Column(Modifier.selectableGroup()) {
+            parts.forEachIndexed { index, part ->
+                val selected = active == index
+                val shape = RoundedCornerShape(12.dp)
+                Row(
+                    Modifier.fillMaxWidth()
+                        .background(if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface, shape)
+                        .selectable(selected, role = Role.RadioButton, onClick = { select(index) })
+                        .testTag("allocation_${part.kind.name.lowercase()}")
+                        .heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(Modifier.size(8.dp).background(colors[part.kind.ordinal], CircleShape))
+                    Text(stringResource(kindLabel(part.kind)), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        stringResource(R.string.clarity_screen_percent, decimalText(part.percent)),
+                        style = MaterialTheme.typography.bodyMedium.clarityNumbers(),
+                    )
+                }
             }
         }
-        Text(
-            stringResource(R.string.clarity_screen_percent, decimalText(activePart.percent)),
-            Modifier.clearAndSetSemantics {},
-            style = MaterialTheme.typography.titleLarge.clarityNumbers(),
-        )
     }
-    Column(Modifier.selectableGroup()) {
-        parts.forEachIndexed { index, part ->
-            val selected = active == index
-            val shape = RoundedCornerShape(12.dp)
-            Row(
-                Modifier.fillMaxWidth()
-                    .background(if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.background, shape)
-                    .selectable(selected, role = Role.RadioButton, onClick = { select(index) })
-                    .testTag("allocation_${part.kind.name.lowercase()}")
-                    .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(Modifier.size(8.dp).background(colors[part.kind.ordinal], CircleShape))
-                Text(stringResource(kindLabel(part.kind)), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    stringResource(R.string.clarity_screen_percent, decimalText(part.percent)),
-                    style = MaterialTheme.typography.bodyMedium.clarityNumbers(),
-                )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth < 270.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                ring()
+                legend()
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ring()
+                Box(Modifier.weight(1f)) { legend() }
             }
         }
     }
@@ -341,6 +381,13 @@ internal fun HoldingsScreen(
 private val Instrument.baseSymbol: String get() = symbol.substringBefore('/')
 
 @Composable
+private fun positionValue(position: Position): String = when (position.valuationStatus) {
+    Position.ValuationStatus.MISSING_QUOTE -> stringResource(R.string.feature_valuation_missing_quote)
+    Position.ValuationStatus.MISSING_VALUATION_FX -> stringResource(R.string.feature_valuation_missing_fx)
+    else -> moneyText(position.value)
+}
+
+@Composable
 private fun HoldingRow(position: Position, quote: Quote?, open: () -> Unit) {
     val item = position.instrument
     Column(
@@ -352,11 +399,7 @@ private fun HoldingRow(position: Position, quote: Quote?, open: () -> Unit) {
             Text(item.symbol, style = MaterialTheme.typography.titleLarge)
             Text(item.name, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
-        val value = when (position.valuationStatus) {
-            Position.ValuationStatus.MISSING_QUOTE -> stringResource(R.string.feature_valuation_missing_quote)
-            Position.ValuationStatus.MISSING_VALUATION_FX -> stringResource(R.string.feature_valuation_missing_fx)
-            else -> moneyText(position.value)
-        }
+        val value = positionValue(position)
         val quoteChange = quote?.changePercent?.takeIf {
             quote.price != null && quote.changePeriod != null && quote.source.freshness != FreshnessStatus.UNAVAILABLE
         }
@@ -516,7 +559,7 @@ internal fun TradeScreen(
                 Text(stringResource(R.string.feature_pending_elsewhere))
             }
             if (retrying != null) {
-                TradeSummary(retrying)
+                FeatureCard { TradeSummary(retrying) }
                 FeatureButton(R.string.feature_retry, "trade_retry", !state.busy) { model.submitTrade(retrying, done) }
             } else ResultBlock(result, { model.instrument(id, true) }) { (instrument, quote) ->
                 val owned = state.portfolio.value?.positions?.firstOrNull { it.instrument.id == id }?.quantity
@@ -528,7 +571,7 @@ internal fun TradeScreen(
                 val request = validation.request?.copy(executedAt = tradeTime)
                 val enabled = !state.busy && pending == null
                 if (reviewing && request != null) {
-                    TradeSummary(request)
+                    FeatureCard { TradeSummary(request) }
                     ClarityActions(
                         title, "trade_confirm", { model.submitTrade(request, done) },
                         R.string.clarity_screen_trade_edit, "trade_edit", { reviewing = false },

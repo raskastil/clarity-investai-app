@@ -253,8 +253,8 @@ internal fun ConversationScreen(
 private fun ChatBubble(fromUser: Boolean, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        Modifier.fillMaxWidth().padding(start = if (fromUser) 32.dp else 0.dp),
+        shape = RoundedCornerShape(18.dp, 18.dp, if (fromUser) 4.dp else 18.dp, 18.dp),
         color = if (fromUser) colors.primaryContainer else colors.surface,
         contentColor = if (fromUser) colors.onPrimaryContainer else colors.onSurface,
         border = if (fromUser) null else CardDefaults.outlinedCardBorder(),

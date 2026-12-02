@@ -1,7 +1,12 @@
 package ru.investnavigator.app.feature
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -17,7 +22,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 internal object ClaritySpacing {
-    val screen = 18.dp
+    val screen = 16.dp
     val section = 20.dp
     val item = 12.dp
     val touch = 48.dp
@@ -68,3 +73,20 @@ internal fun ClarityActions(
 
 @Composable
 internal fun stackClarityActions(width: Dp): Boolean = width < 330.dp || LocalDensity.current.fontScale > 1.15f
+
+@Composable
+internal fun AccentPanel(content: @Composable ColumnScope.() -> Unit) {
+    Surface(shape = RoundedCornerShape(27.dp), contentColor = Color.White, modifier = Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.background(Brush.linearGradient(listOf(Color(0xff252654), Color(0xff393c82))))
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp), content = content,
+        )
+    }
+}
+
+internal fun heroChange(amount: String): Color = when (amount.toBigDecimalOrNull()?.signum()) {
+    1 -> Color(0xffacf0d3)
+    -1 -> Color(0xffffb6c4)
+    else -> Color.White
+}

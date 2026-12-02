@@ -3,7 +3,6 @@
     <string name="feature_app_name" translatable="false">Clarity</string>
     <string name="feature_welcome_intro">Учебный портфель, обзор рынка и разбор данных с ИИ-помощником.</string>
     <string name="feature_demo_enter">Попробовать демо</string>
-    <string name="feature_demo_label">Демо-данные</string>
     <string name="feature_account_label">Основной аккаунт</string>
     <string name="feature_accounts_unavailable">Вход в аккаунт сейчас недоступен.</string>
     <string name="feature_login">Войти</string>
@@ -49,7 +48,6 @@
     <string name="feature_skip">Пропустить</string>
 
     <string name="feature_portfolio">Портфель</string>
-    <string name="feature_main_portfolio">Основной</string>
     <string name="feature_market">Рынок</string>
     <string name="feature_assistant">ИИ-помощник</string>
     <string name="feature_profile">Профиль</string>
@@ -76,10 +74,6 @@
     <string name="feature_risk_within_three">В течение трёх месяцев</string>
     <string name="feature_risk_within_year">В течение года</string>
     <string name="feature_risk_flexible">Срок гибкий</string>
-    <string name="feature_risk_result">Узнать результат</string>
-    <string name="feature_risk_no_result">Пройдите опрос, чтобы узнать свой учебный риск-профиль.</string>
-    <string name="feature_risk_start">Начать опрос</string>
-    <string name="feature_risk_retake">Пройти опрос заново</string>
     <string name="feature_risk_conservative">Консервативный</string>
     <string name="feature_risk_conservative_description">На первом месте сохранение капитала и небольшой разброс результатов.</string>
     <string name="feature_risk_balanced">Умеренный</string>
@@ -95,7 +89,6 @@
     <string name="feature_theme_light">Светлая</string>
     <string name="feature_theme_dark">Тёмная</string>
     <string name="feature_base_currency">Базовая валюта</string>
-    <string name="feature_fx_unavailable">Курсы для пересчёта в доллары и евро сейчас недоступны.</string>
     <string name="feature_language">Язык приложения — русский</string>
     <string name="feature_demo_reset">Сбросить демо</string>
     <string name="feature_demo_reset_detail">Восстановить начальный демо-портфель и очистить историю демо-сделок и диалогов?</string>
@@ -103,15 +96,11 @@
     <string name="feature_sign_out_detail">Завершить текущую сессию?</string>
 
     <string name="feature_open_value">Стоимость открытых позиций</string>
-    <string name="feature_unrealized">Нереализованный результат — %1$s (%2$s %%)</string>
     <string name="feature_cost_basis">Себестоимость — %1$s</string>
     <string name="feature_realized">Реализованный результат — %1$s</string>
     <string name="feature_coverage">Оценено позиций — %1$d из %2$d</string>
     <string name="feature_allocation">Структура портфеля</string>
-    <string name="feature_allocation_part">%1$s — %2$s %%</string>
-    <string name="feature_holdings">Позиции</string>
     <string name="feature_no_holdings">Пока нет открытых позиций.</string>
-    <string name="feature_holding_summary">%1$s · %2$s шт. · %3$s</string>
     <string name="feature_ledger">Сделки</string>
     <string name="feature_no_transactions">Пока нет сделок.</string>
     <string name="feature_transaction_missing">Запись пока не появилась в истории. Обновите список.</string>
@@ -120,20 +109,12 @@
     <string name="feature_fee_value">Комиссия — %1$s</string>
     <string name="feature_owned_quantity">В портфеле — %1$s шт.</string>
     <string name="feature_trade_success">Сделка записана</string>
-    <string name="feature_educational_trade">Это учебная запись в портфеле. Цена вводится вручную, деньги не списываются.</string>
-    <string name="feature_quantity">Количество</string>
     <string name="feature_quantity_step">Шаг сделки — %1$s ед.</string>
     <string name="feature_quantity_step_error">Введите количество, кратное шагу сделки.</string>
-    <string name="feature_manual_price">Учебная цена за единицу</string>
     <string name="feature_use_quote">Подставить котировку %1$s</string>
-    <string name="feature_fee">Комиссия</string>
     <string name="feature_review_trade">Проверить сделку</string>
     <string name="feature_buy">Купить</string>
     <string name="feature_sell">Продать</string>
-    <string name="feature_simulate_buy">Купить в симуляции</string>
-    <string name="feature_simulate_sell">Продать в симуляции</string>
-    <string name="feature_record_buy">Записать покупку</string>
-    <string name="feature_record_sell">Записать продажу</string>
     <string name="feature_trades_unavailable">Запись сделок сейчас недоступна.</string>
     <string name="feature_positive_decimal">Введите число больше нуля, до 8 знаков после запятой.</string>
     <string name="feature_nonnegative_decimal">Введите ноль или положительное число.</string>
@@ -180,22 +161,18 @@
     <string name="feature_chart_line">Линия</string>
     <string name="feature_chart_candles">Свечи</string>
     <string name="feature_chart_empty">За этот период данных нет.</string>
-    <string name="feature_chart_beginner">Линия соединяет цены закрытия. Выберите точку, чтобы узнать дату и цену.</string>
     <string name="feature_chart_close">Закрытие — %1$s %2$s</string>
-    <string name="feature_chart_ohl">Открытие — %1$s\nМаксимум — %2$s\nМинимум — %3$s</string>
     <string name="feature_chart_volume">Объём — %1$s</string>
     <string name="feature_chart_volume_missing">Объём недоступен</string>
     <string name="feature_chart_incomplete">Период ещё не завершён</string>
     <string name="feature_chart_previous">Раньше</string>
     <string name="feature_chart_next">Позже</string>
 
-    <string name="feature_ask_assistant">Спросить ИИ-помощника</string>
     <string name="feature_assistant_intro">Задайте вопрос о данных портфеля или выбранном инструменте.</string>
     <string name="feature_new_portfolio_chat">Разобрать портфель</string>
     <string name="feature_chat_history">История диалогов</string>
     <string name="feature_no_conversations">Пока нет диалогов.</string>
     <string name="feature_portfolio_chat">Разбор портфеля</string>
-    <string name="feature_sber_question">Что изменилось у SBER за последнюю завершённую торговую сессию?</string>
     <string name="feature_instrument_chat">Разбор %1$s</string>
     <string name="feature_first_message">Задайте первый вопрос.</string>
     <string name="feature_pending_message">Сообщение ожидает повтора</string>

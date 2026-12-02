@@ -87,4 +87,8 @@
     <string name="clarity_screen_chat_followup_range">Какой диапазон цен показывает график?</string>
     <string name="clarity_screen_chat_followup_dividends">Что означают дивиденды для владельца акции?</string>
     <string name="clarity_screen_chat_followup_portfolio">Какие позиции сильнее всего влияют на оценку портфеля?</string>
+    <string name="clarity_all_holdings">Все активы</string>
+    <string name="clarity_show_details">Показать подробности оценки</string>
+    <string name="clarity_hide_details">Скрыть подробности оценки</string>
+    <string name="clarity_unrealized_label">Нереализованный результат</string>
 </resources>
