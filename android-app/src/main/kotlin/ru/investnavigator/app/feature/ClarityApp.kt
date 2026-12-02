@@ -263,13 +263,16 @@ private fun FeatureNavigation(state: FeatureState, model: FeatureViewModel, dark
                                     )
                                 }
                             }
+                            val modeName = stringResource(modeLabel(profile.mode))
+                            val modeDescription = stringResource(R.string.feature_active_mode, modeName)
                             OutlinedButton(
                                 onClick = { model.changeMode() }, enabled = !state.busy,
                                 shape = MaterialTheme.shapes.small,
-                                modifier = Modifier.heightIn(min = ClaritySpacing.touch).testTag("shell_mode"),
+                                modifier = Modifier.heightIn(min = ClaritySpacing.touch).testTag("shell_mode")
+                                    .semantics { contentDescription = modeDescription },
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             ) {
-                                Text(stringResource(R.string.feature_active_mode, stringResource(modeLabel(profile.mode))))
+                                Text(if (maxWidth < 360.dp || LocalDensity.current.fontScale > 1.15f) modeName else modeDescription)
                             }
                         }
                     }
