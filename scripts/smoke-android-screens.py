@@ -8,7 +8,7 @@ import time
 import xml.etree.ElementTree as ET
 
 
-APP_ID = "ru.investnavigator.app"
+APP_ID = "ru.clarity.app"
 SBER = "MOEX:TQBR:SBER"
 SBER_QUESTION = "Что произошло с акциями Сбербанка сегодня? Объясни, что показывает график."
 DISCLOSURE = "ИИ может ошибаться. Проверяйте данные перед принятием решений."

@@ -21,7 +21,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "invest-navigator"
+rootProject.name = "clarity"
 include(":api-client", ":backend")
 if (!providers.gradleProperty("backendOnly").map(String::toBoolean).getOrElse(false)) {
     include(":android-app")

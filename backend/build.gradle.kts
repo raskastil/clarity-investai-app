@@ -6,7 +6,7 @@ plugins {
 kotlin.jvmToolchain(17)
 
 application {
-    mainClass.set("ru.investnavigator.backend.MainKt")
+    mainClass.set("ru.clarity.backend.MainKt")
     // WSL forwards native IPv4 loopback listeners to the Windows Android emulator.
     applicationDefaultJvmArgs = listOf("-Djava.net.preferIPv4Stack=true")
 }
