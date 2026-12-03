@@ -42,7 +42,6 @@ internal fun ProfileScreen(
 
     FeatureColumn(R.string.feature_profile, "profile_screen") {
         ActionStatus(state)
-        ProfileSetting(R.string.feature_retake_onboarding, "profile_retake", retake, !state.busy)
         FeatureCard {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 AvatarSymbol(state.settings.avatar, name)
@@ -70,7 +69,8 @@ internal fun ProfileScreen(
             }
             HorizontalDivider()
             Text(stringResource(R.string.feature_language))
-            HorizontalDivider()
+        }
+        FeatureCard {
             Text(stringResource(R.string.feature_setup_mode), style = MaterialTheme.typography.titleMedium)
             ProfileModeChoices(profile.mode, !state.busy) { model.changeMode(it) }
             HorizontalDivider()
@@ -86,6 +86,8 @@ internal fun ProfileScreen(
             }
         }
         FeatureCard {
+            ProfileSetting(R.string.feature_retake_onboarding, "profile_retake", retake, !state.busy)
+            HorizontalDivider()
             ProfileSetting(R.string.feature_interests, "profile_markets", interests)
             ProfileSetting(R.string.feature_profile_document_preview, "profile_verification", verification)
         }

@@ -96,6 +96,7 @@ internal fun OnboardingScreen(state: FeatureState, model: FeatureViewModel, dark
                 ) {
                     when (page) {
                         SetupStage.EXPERIENCE -> {
+                            PortfolioPreview(mode)
                             SectionTitle(R.string.feature_onboarding_experience)
                             ExperienceChoices(experience, !state.busy) {
                                 experience = it
@@ -106,7 +107,6 @@ internal fun OnboardingScreen(state: FeatureState, model: FeatureViewModel, dark
                                     style = MaterialTheme.typography.bodySmall)
                             }
                             ModePicker(mode, !state.busy) { modeOverride = it.takeUnless { value -> value == experience?.suggestedMode } }
-                            PortfolioPreview(mode)
                         }
                         SetupStage.RISK -> {
                             SectionTitle(R.string.feature_risk_title)
@@ -384,12 +384,12 @@ internal fun MarketInterestChoices(selected: Set<String>, enabled: Boolean, mark
 }
 
 @Composable
-private fun PortfolioPreview(mode: ExperienceMode) {
+internal fun PortfolioPreview(mode: ExperienceMode) {
     val pro = mode == ExperienceMode.PRO
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = androidx.compose.ui.graphics.Color(0xffc7ceff)
     val candleAlpha by animateFloatAsState(if (pro) 1f else 0f, spring(stiffness = 420f), label = "chart style")
-    val guide = MaterialTheme.colorScheme.outlineVariant
-    FeatureCard {
+    val guide = accent.copy(alpha = .2f)
+    AccentPanel {
         Text(stringResource(R.string.feature_preview_portfolio), style = MaterialTheme.typography.labelLarge)
         Canvas(Modifier.fillMaxWidth().height(70.dp).testTag("mode_preview_chart")) {
             val points = listOf(.76f, .68f, .71f, .50f, .54f, .31f, .36f, .20f)

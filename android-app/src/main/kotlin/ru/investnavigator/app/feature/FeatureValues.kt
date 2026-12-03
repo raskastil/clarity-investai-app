@@ -33,14 +33,14 @@ internal fun decimalText(value: String, minFractionDigits: Int = 0): String {
     }.format(decimal)
 }
 
-internal fun moneyText(money: Money): String {
+internal fun moneyText(money: Money, minFractionDigits: Int = 2): String {
     val unit = when (money.currency) {
         "RUB" -> "₽"
         "USD" -> "$"
         "EUR" -> "€"
         else -> money.currency
     }
-    return decimalText(money.amount, 2) + "\u00a0" + unit
+    return decimalText(money.amount, minFractionDigits) + "\u00a0" + unit
 }
 
 internal fun dateText(timestamp: OffsetDateTime): String =

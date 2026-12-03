@@ -238,6 +238,7 @@ private fun FeatureNavigation(state: FeatureState, model: FeatureViewModel, dark
 
     BoxWithConstraints {
         val useRail = maxWidth >= 720.dp
+        val compactModeLabel = maxWidth < 360.dp || LocalDensity.current.fontScale > 1.15f
         Scaffold(
             topBar = {
                 if (tab != null) {
@@ -249,13 +250,30 @@ private fun FeatureNavigation(state: FeatureState, model: FeatureViewModel, dark
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             ClarityWordmark(Modifier.weight(1f))
+                            if (profile.demo && tab == FeatureTab.PORTFOLIO) {
+                                Surface(
+                                    Modifier.testTag("demo_account_badge"),
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    shape = MaterialTheme.shapes.small,
+                                ) {
+                                    Text(
+                                        stringResource(R.string.feature_demo_account_badge),
+                                        Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                }
+                            }
+                            val modeName = stringResource(modeLabel(profile.mode))
+                            val modeDescription = stringResource(R.string.feature_active_mode, modeName)
                             OutlinedButton(
                                 onClick = { model.changeMode() }, enabled = !state.busy,
                                 shape = MaterialTheme.shapes.small,
-                                modifier = Modifier.heightIn(min = ClaritySpacing.touch).testTag("shell_mode"),
+                                modifier = Modifier.heightIn(min = ClaritySpacing.touch).testTag("shell_mode")
+                                    .semantics { contentDescription = modeDescription },
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             ) {
-                                Text(stringResource(R.string.feature_active_mode, stringResource(modeLabel(profile.mode))))
+                                Text(if (compactModeLabel) modeName else modeDescription)
                             }
                         }
                     }
@@ -469,6 +487,8 @@ internal fun FeatureColumn(
     tag: String,
     back: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    compactHeader: Boolean = false,
+    titleAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(modifier.fillMaxSize().testTag(tag)) {
@@ -480,18 +500,29 @@ internal fun FeatureColumn(
                 .fillMaxHeight()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = ClaritySpacing.screen, vertical = ClaritySpacing.section),
-            verticalArrangement = Arrangement.spacedBy(ClaritySpacing.item),
+                .padding(horizontal = ClaritySpacing.screen, vertical = if (titleAction == null && !compactHeader) ClaritySpacing.section else 8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compactHeader) 6.dp else ClaritySpacing.item),
         ) {
-            if (back != null) TextButton(
+            if (!compactHeader && back != null) TextButton(
                 onClick = back, modifier = Modifier.heightIn(min = ClaritySpacing.touch).testTag("navigate_back"),
             ) {
                 Text(stringResource(R.string.feature_back))
             }
-            Text(
-                stringResource(title), Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (compactHeader && back != null) TextButton(onClick = back, modifier = Modifier.testTag("navigate_back")) {
+                    Text(stringResource(R.string.feature_back))
+                }
+                Text(
+                    stringResource(title), Modifier.weight(1f).semantics { heading() },
+                    style = when {
+                        compactHeader -> MaterialTheme.typography.titleMedium
+                        titleAction != null -> MaterialTheme.typography.headlineSmall
+                        else -> MaterialTheme.typography.headlineMedium
+                    },
+                    fontWeight = FontWeight.Bold,
+                )
+                titleAction?.invoke()
+            }
             content()
         }
     }
@@ -502,7 +533,8 @@ internal fun FeatureCard(
     colors: CardColors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Card(Modifier.fillMaxWidth(), colors = colors) {
+    Card(Modifier.fillMaxWidth(), colors = colors, shape = MaterialTheme.shapes.large,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(ClaritySpacing.screen), verticalArrangement = Arrangement.spacedBy(ClaritySpacing.item), content = content)
     }
 }

@@ -187,97 +187,109 @@ internal fun InstrumentScreen(
     val chart = ChartKey(id, display.range)
     val result = state.charts[chart] ?: ResultState()
     val retryChart = WatchChart(model, chart, state.profile?.id)
-    FeatureColumn(R.string.feature_instrument, "instrument_screen", back) {
-        ActionStatus(state)
-        ResultBlock(state.instruments[id] ?: ResultState(), retryChart) { (instrument, quote) ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        FeatureColumn(R.string.feature_instrument, "instrument_screen", back, Modifier.weight(1f), compactHeader = true) {
+            ActionStatus(state)
+            ResultBlock(state.instruments[id] ?: ResultState(), retryChart) { (instrument, quote) ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        instrument.name, Modifier.weight(1f).testTag("instrument_title").semantics { heading() },
+                        style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold,
+                    )
+                    if (switchMode != null) {
+                        val currentMode = stringResource(if (pro) R.string.clarity_screen_mode_pro else R.string.clarity_screen_mode_lite)
+                        val otherMode = stringResource(if (pro) R.string.clarity_screen_mode_lite else R.string.clarity_screen_mode_pro)
+                        val action = stringResource(R.string.clarity_screen_mode_switch, currentMode, otherMode)
+                        OutlinedButton(
+                            onClick = switchMode,
+                            enabled = !state.busy,
+                            modifier = Modifier.testTag("instrument_switch_mode").semantics { contentDescription = action },
+                        ) {
+                            Text(currentMode)
+                        }
+                    }
+                }
+                val type = when (instrument.kind) {
+                    InstrumentKind.STOCK -> R.string.clarity_screen_stock_type
+                    InstrumentKind.FUND -> R.string.clarity_screen_fund_type
+                    InstrumentKind.CRYPTO -> R.string.clarity_screen_crypto_type
+                }
                 Text(
-                    instrument.symbol, Modifier.weight(1f).testTag("instrument_title").semantics { heading() },
-                    style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold,
+                    instrument.symbol + " · " + stringResource(R.string.clarity_screen_instrument_market, stringResource(type), instrument.marketId),
+                    style = MaterialTheme.typography.bodyMedium,
                 )
-                if (switchMode != null) {
-                    val currentMode = stringResource(if (pro) R.string.clarity_screen_mode_pro else R.string.clarity_screen_mode_lite)
-                    val otherMode = stringResource(if (pro) R.string.clarity_screen_mode_lite else R.string.clarity_screen_mode_pro)
-                    val action = stringResource(R.string.clarity_screen_mode_switch, currentMode, otherMode)
-                    OutlinedButton(
-                        onClick = switchMode,
-                        enabled = !state.busy,
-                        modifier = Modifier.testTag("instrument_switch_mode").semantics { contentDescription = action },
-                    ) {
-                        Text(currentMode)
+                ResultBlock(quote, retryChart) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { QuoteHeader(it, instrument.kind) }
+                }
+
+                FeatureCard {
+                    SectionTitle(R.string.feature_chart)
+                    ChartRangePicker(display)
+                    ChartModePicker(pro, display)
+                    ChartStatus(result, retryChart)
+                    result.value?.let { series ->
+                        if (series.candles.isNotEmpty()) {
+                            PriceChart(series, pro, dark, display, Modifier.fillMaxWidth().height(248.dp))
+                        }
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (onOpenFullChart != null) {
+                            ChartControl(R.string.feature_full_chart, "open_full_chart", onOpenFullChart)
+                        }
+                        if (onOpenDepth != null) {
+                            ChartControl(R.string.feature_market_depth, "open_market_depth", onOpenDepth)
+                        }
+                    }
+                    result.value?.let { series ->
+                        if (series.candles.isNotEmpty()) {
+                            ChartOverlays(series, pro, display)
+                            ChartDetails(series, pro, display)
+                        }
+                        ChartSource(series, display.range)
+                    }
+                }
+                if (instrument.kind == InstrumentKind.STOCK) {
+                    if (id == claritySberId && state.profile?.demo == true) {
+                        QuoteMetric(Modifier, stringResource(R.string.clarity_screen_dividend), stringResource(R.string.clarity_screen_dividend_demo))
+                        Text(stringResource(R.string.clarity_screen_dividend_demo_source), style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        QuoteMetric(Modifier, stringResource(R.string.clarity_screen_dividend), stringResource(R.string.clarity_screen_dividend_unavailable))
+                    }
+                }
+                HorizontalDivider()
+                SectionTitle(if (instrument.kind == InstrumentKind.STOCK) R.string.clarity_screen_news_issuer
+                    else R.string.clarity_screen_news_instrument)
+                val quoteValue = quote.value
+                if (state.profile?.demo == true && quoteValue?.source?.kind == SourceKind.SYNTHETIC) {
+                    Text(stringResource(R.string.clarity_screen_demo_issuer_digest, instrument.symbol),
+                        style = MaterialTheme.typography.titleSmall)
+                    val price = quoteValue.price
+                    Text(if (price == null) stringResource(R.string.clarity_screen_demo_issuer_missing)
+                        else stringResource(R.string.clarity_screen_demo_issuer_item, moneyText(price)))
+                    DemoNewsSource(quoteValue.source)
+                } else {
+                    Text(stringResource(R.string.clarity_screen_news_unavailable), style = MaterialTheme.typography.bodyMedium)
+                }
+                FeatureButton(R.string.clarity_screen_ask_ai, "ask_instrument", !state.busy) {
+                    if (askChart == null) ask()
+                    else askChart(display.range, result.value?.let { display.completedSession(it.candles) })
+                }
+                HorizontalDivider()
+            }
+        }
+        if (state.instruments[id]?.value != null) {
+            Surface(color = MaterialTheme.colorScheme.surface) {
+                Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    ClarityActions(
+                        primary = R.string.feature_buy, primaryTag = "trade_buy", onPrimary = { trade(TradeSide.BUY) },
+                        secondary = R.string.feature_sell, secondaryTag = "trade_sell", onSecondary = { trade(TradeSide.SELL) },
+                        enabled = state.capabilities?.portfolioWrites != false && !state.busy,
+                    )
+                    if (state.capabilities?.portfolioWrites == false) {
+                        Text(stringResource(R.string.feature_trades_unavailable), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
-            Text(instrument.name, style = MaterialTheme.typography.titleLarge)
-            val type = when (instrument.kind) {
-                InstrumentKind.STOCK -> R.string.clarity_screen_stock_type
-                InstrumentKind.FUND -> R.string.clarity_screen_fund_type
-                InstrumentKind.CRYPTO -> R.string.clarity_screen_crypto_type
-            }
-            Text(
-                stringResource(R.string.clarity_screen_instrument_market, stringResource(type), instrument.marketId),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            if (instrument.kind == InstrumentKind.STOCK) {
-                if (id == claritySberId && state.profile?.demo == true) {
-                    QuoteMetric(Modifier, stringResource(R.string.clarity_screen_dividend), stringResource(R.string.clarity_screen_dividend_demo))
-                    Text(stringResource(R.string.clarity_screen_dividend_demo_source), style = MaterialTheme.typography.bodySmall)
-                } else {
-                    QuoteMetric(Modifier, stringResource(R.string.clarity_screen_dividend), stringResource(R.string.clarity_screen_dividend_unavailable))
-                }
-            }
-            HorizontalDivider()
-            ResultBlock(quote, retryChart) { QuoteHeader(it, instrument.kind) }
-
-            HorizontalDivider()
-            SectionTitle(R.string.feature_chart)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (onOpenFullChart != null) {
-                    ChartControl(R.string.feature_full_chart, "open_full_chart", onOpenFullChart)
-                }
-                if (onOpenDepth != null) {
-                    ChartControl(R.string.feature_market_depth, "open_market_depth", onOpenDepth)
-                }
-            }
-            ChartRangePicker(display)
-            ChartModePicker(pro, display)
-            ChartStatus(result, retryChart)
-            result.value?.let { series ->
-                ChartSource(series, display.range)
-                if (series.candles.isNotEmpty()) {
-                    ChartOverlays(series, pro, display)
-                    PriceChart(series, pro, dark, display, Modifier.fillMaxWidth().height(248.dp))
-                    ChartDetails(series, pro, display)
-                }
-            }
-
-            HorizontalDivider()
-            SectionTitle(if (instrument.kind == InstrumentKind.STOCK) R.string.clarity_screen_news_issuer
-                else R.string.clarity_screen_news_instrument)
-            val quoteValue = quote.value
-            if (state.profile?.demo == true && quoteValue?.source?.kind == SourceKind.SYNTHETIC) {
-                Text(stringResource(R.string.clarity_screen_demo_issuer_digest, instrument.symbol),
-                    style = MaterialTheme.typography.titleSmall)
-                val price = quoteValue.price
-                Text(if (price == null) stringResource(R.string.clarity_screen_demo_issuer_missing)
-                    else stringResource(R.string.clarity_screen_demo_issuer_item, moneyText(price)))
-                DemoNewsSource(quoteValue.source)
-            } else {
-                Text(stringResource(R.string.clarity_screen_news_unavailable), style = MaterialTheme.typography.bodyMedium)
-            }
-            FeatureButton(R.string.clarity_screen_ask_ai, "ask_instrument", !state.busy) {
-                if (askChart == null) ask()
-                else askChart(display.range, result.value?.let { display.completedSession(it.candles) })
-            }
-            HorizontalDivider()
-            val tradingEnabled = state.capabilities?.portfolioWrites != false && !state.busy
-            ClarityActions(
-                primary = R.string.feature_buy, primaryTag = "trade_buy", onPrimary = { trade(TradeSide.BUY) },
-                secondary = R.string.feature_sell, secondaryTag = "trade_sell", onSecondary = { trade(TradeSide.SELL) },
-                enabled = tradingEnabled,
-            )
-            Text(stringResource(if (state.capabilities?.portfolioWrites == false) R.string.feature_trades_unavailable
-                else R.string.clarity_screen_trade_simulator), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -436,7 +448,7 @@ private fun ChartModePicker(pro: Boolean, display: ChartDisplayState) {
 @Composable
 private fun ChartControl(label: Int, tag: String, onClick: () -> Unit, selected: Boolean? = null, description: String? = null) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(24.dp)
     val input = if (selected == null) Modifier.clickable(role = Role.Button, onClick = onClick)
         else Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick)
     Box(
@@ -511,7 +523,7 @@ private fun PriceChart(series: CandleSeries, pro: Boolean, dark: Boolean, displa
     key(rangeKey) {
         CandleChart(
             candles = candles, intraday = series.interval != CandleInterval.DAY, modifier = modifier.testTag("price_chart"),
-            dark = dark, background = MaterialTheme.colorScheme.background, accent = MaterialTheme.colorScheme.primary,
+            dark = dark, background = MaterialTheme.colorScheme.surface, accent = MaterialTheme.colorScheme.primary,
             useCandles = candlesMode, showVolume = pro && hasVolume && display.volume,
             showAverage = pro && candles.size >= 20 && display.average,
             selected = display.crosshairIndex(candles), viewport = display.viewports[rangeKey], description = description,
