@@ -7,11 +7,11 @@ plugins {
 val demoApiUrl = providers.gradleProperty("demoApiUrl").orElse("http://10.0.2.2:18080/")
 
 android {
-    namespace = "ru.investnavigator.app"
+    namespace = "ru.clarity.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "ru.investnavigator.app"
+        applicationId = "ru.clarity.app"
         minSdk = 28
         targetSdk = 35
         versionCode = 1
@@ -51,4 +51,5 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.9.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }

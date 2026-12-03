@@ -18,7 +18,7 @@ openApiGenerate {
     cleanupOutput.set(true)
     generatorName.set("kotlin")
     library.set("jvm-retrofit2")
-    packageName.set("ru.investnavigator.api")
+    packageName.set("ru.clarity.api")
     configOptions.set(
         mapOf(
             "dateLibrary" to "java8",
