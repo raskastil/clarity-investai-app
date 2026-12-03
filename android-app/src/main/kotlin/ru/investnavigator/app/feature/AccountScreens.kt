@@ -60,6 +60,7 @@ internal fun AuthScreen(state: FeatureState, model: FeatureViewModel) {
         }
         FeatureColumn(page.title, "auth_${page.name.lowercase()}", if (page == AuthPage.WELCOME) changeSetup else back) {
             if (page == AuthPage.WELCOME) {
+                PortfolioPreview(state.setup.mode)
                 Text(stringResource(R.string.feature_welcome_intro))
                 Text(stringResource(R.string.feature_active_mode, stringResource(modeLabel(state.setup.mode))))
                 ActionStatus(state)

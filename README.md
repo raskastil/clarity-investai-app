@@ -4,6 +4,23 @@
 и ИИ-помощником. Учебные сделки записываются в журнал. При установке поверх
 совместимой сборки Android сохраняет данные приложения `ru.investnavigator.app`.
 
+## Скриншоты Clarity
+
+Экраны приложения на Android-эмуляторе с учебными данными. Нажмите на снимок, чтобы открыть его в полном размере.
+
+<table>
+  <tr>
+    <td align="center"><a href="docs/screenshots/onboarding.png"><img src="docs/screenshots/onboarding.png" width="240" alt="Выбор опыта и режима"></a><br>Выбор опыта и режима</td>
+    <td align="center"><a href="docs/screenshots/portfolio.png"><img src="docs/screenshots/portfolio.png" width="240" alt="Учебный портфель"></a><br>Учебный портфель</td>
+    <td align="center"><a href="docs/screenshots/chart.png"><img src="docs/screenshots/chart.png" width="240" alt="Полный график инструмента"></a><br>Полный график инструмента</td>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/screenshots/market-depth.png"><img src="docs/screenshots/market-depth.png" width="240" alt="Учебный биржевой стакан"></a><br>Учебный биржевой стакан</td>
+    <td align="center"><a href="docs/screenshots/chat.png"><img src="docs/screenshots/chat.png" width="240" alt="Разбор инструмента в чате"></a><br>Разбор инструмента в чате</td>
+    <td align="center"><a href="docs/screenshots/sale-receipt.png"><img src="docs/screenshots/sale-receipt.png" width="240" alt="Результат учебной продажи"></a><br>Результат учебной продажи</td>
+  </tr>
+</table>
+
 ## Первый запуск
 
 1. Выберите опыт, режим Lite или Pro, уровень риска и предпочтения по рынкам.
@@ -129,6 +146,13 @@ INVEST_PORT=18080 INVEST_JDBC_URL=jdbc:postgresql://127.0.0.1:55432/invest \
 `MARKET_KRAKEN=true` и `MARKET_CBR=true`. Возможности MOEX ISS доступны
 через `MARKET_MOEX_QUOTES=true` и `MARKET_MOEX_HISTORY=true` при подтверждённом
 праве использования и доступе к источнику.
+
+`GET /v1/instruments/{instrumentId}/order-book` возвращает снимок стакана L2.
+В демо-сессии SBER получает синтетические уровни, меняющиеся каждые пять секунд.
+Для подключённого аккаунта стакан MOEX требует подписки. При
+`MARKET_DATA_MODE=live` и `MARKET_KRAKEN_DEPTH=true` доступен публичный
+Kraken Spot REST для BTC/USD и ETH/USD. `observedAt` хранит время получения
+снимка сервером в UTC. Каждый ответ содержит до 20 уровней с каждой стороны.
 
 Ассистент по умолчанию строит ответы на сервере из проверенных источников.
 `ASSISTANT_PROVIDER=ollama` использует локальный Ollama, а

@@ -721,6 +721,93 @@ paths:
           $ref: '#/components/responses/Error401'
         default:
           $ref: '#/components/responses/ApiError'
+  /v1/instruments/{instrumentId}/order-book:
+    get:
+      tags:
+      - Market
+      operationId: getInstrumentOrderBook
+      summary: Снимок стакана заявок L2
+      description: |-
+        Снимок агрегированных заявок. Учебный стакан SBER доступен только в демо-сессии и обновляется каждые пять секунд.
+        Для подключённого аккаунта стакан MOEX требует подписки. Публичный Kraken Spot REST доступен при включённом источнике.
+      parameters:
+      - name: instrumentId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Z0-9]+:[A-Z0-9]+:[A-Z0-9]+$
+          example: MOEX:TQBR:SBER
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 10
+        description: Максимальное число ценовых уровней на каждой стороне.
+      responses:
+        '200':
+          description: Снимок или причина его недоступности для известного инструмента.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderBookResponse'
+              examples:
+                demo:
+                  value:
+                    instrumentId: MOEX:TQBR:SBER
+                    availability: AVAILABLE
+                    snapshot:
+                      symbol: SBER
+                      venue: MOEX
+                      baseAsset: SBER
+                      quoteAsset: RUB
+                      source: DEMO_SYNTHETIC
+                      observedAt: '2026-11-29T20:15:00Z'
+                      freshness: FRESH
+                      bids:
+                      - price: '259.99'
+                        quantity: '120'
+                      asks:
+                      - price: '260.01'
+                        quantity: '90'
+                      spread: '0.02'
+                kraken:
+                  value:
+                    instrumentId: KRAKEN:BTC:USD
+                    availability: AVAILABLE
+                    snapshot:
+                      symbol: BTC/USD
+                      venue: KRAKEN
+                      baseAsset: BTC
+                      quoteAsset: USD
+                      source: KRAKEN_SPOT_REST
+                      observedAt: '2026-11-29T20:15:00Z'
+                      freshness: FRESH
+                      bids:
+                      - price: '90410.2'
+                        quantity: '0.027'
+                      asks:
+                      - price: '90410.3'
+                        quantity: '0.3'
+                      spread: '0.1'
+                subscriptionRequired:
+                  value:
+                    instrumentId: MOEX:TQBR:SBER
+                    availability: UNAVAILABLE
+                    unavailableReason: SUBSCRIPTION_REQUIRED
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        default:
+          $ref: '#/components/responses/ApiError'
   /v1/instruments/{instrumentId}/candles:
     get:
       tags:
@@ -1860,6 +1947,86 @@ components:
           $ref: '#/components/schemas/ChangePeriod'
         unavailableReason:
           $ref: '#/components/schemas/QuoteUnavailableReason'
+    OrderBookAvailability:
+      type: string
+      enum: [AVAILABLE, UNAVAILABLE]
+    OrderBookSource:
+      type: string
+      enum: [DEMO_SYNTHETIC, KRAKEN_SPOT_REST]
+    OrderBookFreshness:
+      type: string
+      enum: [FRESH, DELAYED, STALE]
+      description: |-
+        Возраст наблюдения до пяти секунд включительно соответствует FRESH, до 15 секунд — DELAYED.
+        Снимок из кэша после сбоя обновления помечается STALE и доступен до истечения 60 секунд от наблюдения.
+    OrderBookUnavailableReason:
+      type: string
+      enum: [SUBSCRIPTION_REQUIRED, PROVIDER_DISABLED, UNSUPPORTED_INSTRUMENT, PROVIDER_UNAVAILABLE]
+      description: PROVIDER_UNAVAILABLE включает сбой источника и отсутствие корректного двустороннего стакана.
+    OrderBookResponse:
+      type: object
+      required: [instrumentId, availability]
+      description: При AVAILABLE передаётся snapshot. При UNAVAILABLE передаётся unavailableReason.
+      properties:
+        instrumentId:
+          type: string
+          pattern: ^[A-Z0-9]+:[A-Z0-9]+:[A-Z0-9]+$
+        availability:
+          $ref: '#/components/schemas/OrderBookAvailability'
+        snapshot:
+          $ref: '#/components/schemas/OrderBookSnapshot'
+        unavailableReason:
+          $ref: '#/components/schemas/OrderBookUnavailableReason'
+    OrderBookSnapshot:
+      type: object
+      required: [symbol, venue, baseAsset, quoteAsset, source, observedAt, freshness, bids, asks, spread]
+      properties:
+        symbol:
+          type: string
+        venue:
+          type: string
+        baseAsset:
+          type: string
+        quoteAsset:
+          type: string
+        source:
+          $ref: '#/components/schemas/OrderBookSource'
+        observedAt:
+          type: string
+          format: date-time
+          description: Момент получения REST-снимка сервером или начала учебного интервала, в UTC. Время отдельных уровней не задаёт возраст снимка.
+        freshness:
+          $ref: '#/components/schemas/OrderBookFreshness'
+        bids:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: Заявки на покупку по убыванию цены.
+          items:
+            $ref: '#/components/schemas/OrderBookLevel'
+        asks:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: Заявки на продажу по возрастанию цены.
+          items:
+            $ref: '#/components/schemas/OrderBookLevel'
+        spread:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)(\.[0-9]+)?$'
+          description: Разница между лучшими ценами продажи и покупки в единицах quoteAsset.
+    OrderBookLevel:
+      type: object
+      required: [price, quantity]
+      properties:
+        price:
+          type: string
+          pattern: '^([1-9][0-9]*(\.[0-9]+)?|0\.[0-9]*[1-9][0-9]*)$'
+          description: Цена в единицах quoteAsset.
+        quantity:
+          type: string
+          pattern: '^([1-9][0-9]*(\.[0-9]+)?|0\.[0-9]*[1-9][0-9]*)$'
+          description: Суммарное количество на ценовом уровне в единицах baseAsset.
     CandleInterval:
       type: string
       enum:

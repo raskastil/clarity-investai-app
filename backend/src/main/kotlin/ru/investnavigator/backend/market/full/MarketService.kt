@@ -10,6 +10,10 @@ import ru.investnavigator.api.models.Instrument
 import ru.investnavigator.api.models.Market
 import ru.investnavigator.api.models.MarketCapabilities
 import ru.investnavigator.api.models.Money
+import ru.investnavigator.api.models.OrderBookAvailability
+import ru.investnavigator.api.models.OrderBookResponse
+import ru.investnavigator.api.models.OrderBookSource
+import ru.investnavigator.api.models.OrderBookUnavailableReason
 import ru.investnavigator.api.models.Quote
 import ru.investnavigator.api.models.QuoteUnavailableReason
 import ru.investnavigator.api.models.SourceKind
@@ -34,7 +38,8 @@ data class MarketConfig(
     val moexQuotesDelayed: Boolean = true,
     val krakenEnabled: Boolean = false,
     val bankOfRussiaEnabled: Boolean = false,
-    val candleLimit: Int = 120
+    val candleLimit: Int = 120,
+    val krakenDepthEnabled: Boolean = false
 ) {
     init {
         require(candleLimit in 2..720)
@@ -111,6 +116,34 @@ class MarketService(
         return assembleQuote(pair.instrument, source, config.krakenEnabled, result.failure, result.observation?.value)
     }
 
+    internal fun orderBook(demo: Boolean, syntheticDataset: Boolean, instrumentId: String, limit: Int): OrderBookResponse? {
+        require(limit in 1..MAX_ORDER_BOOK_LEVELS)
+        val instrument = instrument(demo || syntheticDataset, instrumentId) ?: return null
+        if (demo) {
+            if (instrumentId != DEMO_ORDER_BOOK_INSTRUMENT) {
+                return unavailableBook(instrumentId, OrderBookUnavailableReason.UNSUPPORTED_INSTRUMENT)
+            }
+            return OrderBookResponse(instrumentId, OrderBookAvailability.AVAILABLE,
+                snapshot = demoOrderBook(instrument, clock.instant(), limit))
+        }
+        if (instrumentId in moexById) {
+            return unavailableBook(instrumentId, OrderBookUnavailableReason.SUBSCRIPTION_REQUIRED)
+        }
+        val pair = krakenById[instrumentId]
+            ?: return unavailableBook(instrumentId, OrderBookUnavailableReason.UNSUPPORTED_INSTRUMENT)
+        if (!config.krakenDepthEnabled) {
+            return unavailableBook(instrumentId, OrderBookUnavailableReason.PROVIDER_DISABLED)
+        }
+
+        val result = kraken.orderBook(pair)
+        val observation = result.observation
+            ?: return unavailableBook(instrumentId, OrderBookUnavailableReason.PROVIDER_UNAVAILABLE)
+        val status = bookFreshness(result, observation.asOf, clock.instant())
+        return OrderBookResponse(instrumentId, OrderBookAvailability.AVAILABLE,
+            snapshot = observation.value.snapshot(instrument, pair.base, OrderBookSource.KRAKEN_SPOT_REST,
+                observation.asOf, status, limit))
+    }
+
     fun candles(demo: Boolean, instrumentId: String, interval: CandleInterval): CandleSeries? {
         if (demo) return demoMarket.candles(instrumentId, interval)
         val instrument = catalog[instrumentId] ?: return null
@@ -158,6 +191,9 @@ class MarketService(
 }
 
 private val dailyInterval = CandleInterval.entries.first { it.value == "1D" }
+
+private fun unavailableBook(instrumentId: String, reason: OrderBookUnavailableReason) =
+    OrderBookResponse(instrumentId, OrderBookAvailability.UNAVAILABLE, unavailableReason = reason)
 
 private fun assembleQuote(
     instrument: Instrument,

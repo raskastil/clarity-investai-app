@@ -133,9 +133,12 @@ class FeatureViewModelTest {
             RiskProfile.Level.AGGRESSIVE, interests = setOf("MOEX", "NASDAQ"),
         )
         val first = model()
+        assertTrue(first.state.value.needsSetup)
         first.saveSetupDraft(draft)
         val restarted = model()
         assertEquals(draft, restarted.state.value.setup)
+        assertFalse(restarted.state.value.needsSetup)
+        assertNull(restarted.state.value.profile)
         restarted.demo()
         assertEquals(ExperienceMode.BEGINNER, restarted.state.value.profile?.mode)
         assertEquals(InvestingExperience.OVER_ONE_YEAR, restarted.state.value.settings.experience)
@@ -158,6 +161,85 @@ class FeatureViewModelTest {
         assertFalse(viewModel.state.value.needsSetup)
     }
 
+    @Test
+    fun droppingRetakeDraftLeavesSavedChoicesAndSessionUntouched() = runBlocking {
+        repo.active = account.copy(experience = InvestingExperience.UNDER_ONE_YEAR, theme = ThemePreference.LIGHT)
+        local.records[account.id] = OwnerSettings(selectedRisk = RiskProfile.Level.BALANCED, route = "profile")
+        val viewModel = model()
+        val before = viewModel.state.value
+        val original = before.setupRetake()
+        assertEquals(
+            SetupRetake(InvestingExperience.UNDER_ONE_YEAR, RiskProfile.Level.BALANCED, ExperienceMode.PRO, ThemePreference.LIGHT),
+            original,
+        )
+        val draft = original.copy(
+            experience = InvestingExperience.OVER_ONE_YEAR,
+            risk = RiskProfile.Level.AGGRESSIVE,
+            mode = ExperienceMode.BEGINNER,
+            theme = ThemePreference.DARK,
+        )
+        assertNotEquals(original, draft)
+        assertEquals(before, viewModel.state.value)
+        assertEquals(original, model().state.value.setupRetake())
+        assertEquals("profile", local.read(account.id).route)
+        assertTrue(repo.assessments.isEmpty())
+        assertTrue(repo.onboardings.isEmpty())
+        assertTrue(repo.profileEdits.isEmpty())
+    }
+
+    @Test
+    fun savingRetakeUpdatesOwnerPreferencesAndKeepsHoldingsJournalAndChat() = runBlocking {
+        val owner = demo.copy(onboardingCompletedAt = at, experience = InvestingExperience.NONE, markets = setOf("MOEX"))
+        repo.demoProfile = owner
+        repo.active = owner
+        repo.riskProfile = RiskProfile(RiskProfile.Level.CONSERVATIVE)
+        val instrument = Instrument("MOEX:TQBR:SBER", "SBER", "Сбербанк", "MOEX", InstrumentKind.STOCK, "RUB")
+        repo.holdings += Position(instrument, "100", Money("26000", "RUB"), null, null, true)
+        val trade = TransactionRequest(UUID.randomUUID(), instrument.id, TradeSide.BUY, "10", Money("260", "RUB"), Money("0", "RUB"))
+        repo.tradeReplies += {
+            Transaction(trade.id, trade.instrumentId, trade.side, trade.quantity, trade.unitPrice, trade.fee, at)
+        }
+        val viewModel = model()
+        viewModel.submitTrade(trade) {}
+        val conversation = UUID.randomUUID()
+        val text = "Что изменилось?"
+        viewModel.send(conversation, text, null)
+        viewModel.send(conversation, text, null)
+        viewModel.risk()
+        val before = viewModel.state.value
+        assertEquals("100", before.portfolio.value?.positions?.single()?.quantity)
+        assertEquals(trade.id, before.ledger.value?.single()?.id)
+        assertEquals(2, before.messages[conversation]?.value?.size)
+        assertEquals(RiskProfile.Level.CONSERVATIVE, before.setupRetake().risk)
+
+        var completed = false
+        val draft = SetupRetake(InvestingExperience.OVER_ONE_YEAR, RiskProfile.Level.BALANCED, ExperienceMode.PRO, ThemePreference.DARK)
+        viewModel.saveSetupRetake(draft) { completed = true }
+        assertTrue(completed)
+        val after = viewModel.state.value
+        assertEquals(draft, after.setupRetake())
+        assertEquals(owner.id, after.profile?.id)
+        assertEquals(at, after.profile?.onboardingCompletedAt)
+        assertEquals(owner.markets, after.profile?.markets)
+        assertEquals(before.setup, after.setup)
+        assertEquals(before.portfolio, after.portfolio)
+        assertEquals(before.ledger, after.ledger)
+        assertEquals(before.messages, after.messages)
+        assertEquals(listOf(trade), repo.trades)
+        assertEquals(2, repo.sent.size)
+        assertEquals(0, repo.demoResets)
+        assertEquals(listOf(draft.theme), repo.profileEdits.map { it.theme })
+        assertEquals(listOf(Onboarding(draft.mode, at, draft.experience)), repo.onboardings)
+        assertEquals(RiskProfile.Level.BALANCED, local.read(owner.id).selectedRisk)
+        val restarted = model()
+        restarted.risk()
+        assertEquals(draft, restarted.state.value.setupRetake())
+        restarted.saveSetupRetake(draft) {}
+        assertEquals(1, repo.assessments.size)
+        assertEquals(1, repo.onboardings.size)
+        assertEquals(1, repo.profileEdits.size)
+    }
+
     private fun model() = FeatureViewModel(repo, local, local, scope)
 
     private class TestRepository(private val demo: Profile, private val account: Profile) :
@@ -169,6 +251,10 @@ class FeatureViewModelTest {
         val tradeReplies = ArrayDeque<suspend () -> Transaction>()
         val sent = mutableListOf<PendingMessage>()
         val assessments = mutableListOf<RiskAnswers>()
+        val onboardings = mutableListOf<Onboarding>()
+        val profileEdits = mutableListOf<ProfilePreferences>()
+        val holdings = mutableListOf<Position>()
+        var riskProfile: RiskProfile? = null
         var nextRisk = RiskProfile(RiskProfile.Level.CONSERVATIVE)
         var demoResets = 0
         var demoProfile = demo
@@ -192,27 +278,34 @@ class FeatureViewModelTest {
             val profile = checkNotNull(active).copy(mode = mode, onboardingCompletedAt = completion, experience = experience)
             active = profile
             if (profile.demo) demoProfile = profile
-            return Onboarding(mode, completion, experience)
+            return Onboarding(mode, completion, experience).also(onboardings::add)
         }
         override suspend fun updateProfile(preferences: ProfilePreferences): Profile {
+            profileEdits += preferences
             val current = checkNotNull(active)
-            val updated = current.copy(mode = preferences.mode ?: current.mode, markets = preferences.markets ?: current.markets)
+            val updated = current.copy(
+                mode = preferences.mode ?: current.mode, markets = preferences.markets ?: current.markets,
+                theme = preferences.theme ?: current.theme,
+            )
             active = updated
             if (updated.demo) demoProfile = updated
             return updated
         }
         override suspend fun assess(answers: RiskAnswers): RiskProfile {
             assessments += answers
-            return if (answers.questionnaireVersion == "2") {
+            val result = if (answers.questionnaireVersion == "2") {
                 RiskProfile(RiskProfile.Level.valueOf(answers.answers.single().optionId.uppercase()))
             } else nextRisk
+            riskProfile = result
+            return result
         }
+        override suspend fun risk() = riskProfile ?: throw FeatureFailure(404)
         override suspend fun resetDemo() { demoResets++ }
         override suspend fun overview(): Overview {
             val zero = Money("0", "RUB")
             return Overview(zero, zero, zero, "0", zero, emptyList(), DataSource(SourceKind.SYNTHETIC, "test", at))
         }
-        override suspend fun positions() = emptyList<Position>()
+        override suspend fun positions() = holdings.toList()
         override suspend fun transactions() = history.toList()
         override suspend fun trade(request: TransactionRequest): Transaction {
             trades += request

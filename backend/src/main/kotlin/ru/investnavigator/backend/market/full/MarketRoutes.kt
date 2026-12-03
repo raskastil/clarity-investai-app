@@ -9,27 +9,28 @@ import io.ktor.server.routing.route
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ru.investnavigator.api.models.CandleInterval
+import ru.investnavigator.backend.auth.full.CurrentOwner
 
 /**
- * Mount at the application root. A null dataset means the resolver already sent its response.
+ * Mount at the application root and resolve the authenticated owner for each lookup.
  * Error responses use the application's request ID and normal contract error mapping.
  */
 fun Route.installMarketRoutes(
     service: MarketService,
-    resolveDemo: suspend (ApplicationCall) -> Boolean?,
+    requireOwner: suspend (ApplicationCall) -> CurrentOwner,
     respondError: suspend (ApplicationCall, HttpStatusCode, String) -> Unit
 ) {
     get("/v1/markets") {
-        val demo = resolveDemo(call) ?: return@get
+        val demo = requireOwner(call).syntheticDataset
         call.respond(withContext(Dispatchers.IO) { service.markets(demo) })
     }
     get("/v1/instruments") {
-        val demo = resolveDemo(call) ?: return@get
+        val demo = requireOwner(call).syntheticDataset
         call.respond(withContext(Dispatchers.IO) { service.instruments(demo) })
     }
     route("/v1/instruments/{instrumentId}") {
         get {
-            val demo = resolveDemo(call) ?: return@get
+            val demo = requireOwner(call).syntheticDataset
             val id = call.marketInstrumentId(respondError) ?: return@get
             val instrument = withContext(Dispatchers.IO) {
                 service.instrument(demo, id)?.copy(quantityIncrement = service.quantityIncrement(demo, id)?.text())
@@ -38,14 +39,27 @@ fun Route.installMarketRoutes(
             else call.respond(instrument)
         }
         get("/quote") {
-            val demo = resolveDemo(call) ?: return@get
+            val demo = requireOwner(call).syntheticDataset
             val id = call.marketInstrumentId(respondError) ?: return@get
             val quote = withContext(Dispatchers.IO) { service.quote(demo, id) }
             if (quote == null) respondError(call, HttpStatusCode.NotFound, "not_found")
             else call.respond(quote)
         }
+        get("/order-book") {
+            val owner = requireOwner(call)
+            val id = call.marketInstrumentId(respondError) ?: return@get
+            val requested = call.request.queryParameters.getAll("limit")
+            val limit = if (requested == null) DEFAULT_ORDER_BOOK_LIMIT else requested.singleOrNull()?.toIntOrNull()
+            if (limit == null || limit !in 1..MAX_ORDER_BOOK_LEVELS) {
+                respondError(call, HttpStatusCode.BadRequest, "invalid_request")
+                return@get
+            }
+            val book = withContext(Dispatchers.IO) { service.orderBook(owner.demo, owner.syntheticDataset, id, limit) }
+            if (book == null) respondError(call, HttpStatusCode.NotFound, "not_found")
+            else call.respond(book)
+        }
         get("/candles") {
-            val demo = resolveDemo(call) ?: return@get
+            val demo = requireOwner(call).syntheticDataset
             val id = call.marketInstrumentId(respondError) ?: return@get
             val requested = call.request.queryParameters["interval"] ?: "1D"
             val interval = CandleInterval.entries.find { it.value == requested }

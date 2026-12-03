@@ -13,6 +13,7 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.TreeMap
 
 internal data class KrakenPair(
     val base: String,
@@ -40,6 +41,7 @@ internal class KrakenMarket(
     private val series = ProviderCache<Pair<KrakenPair, CandleInterval>, List<Candle>>(
         clock, Duration.ofSeconds(60), Duration.ofDays(1)
     )
+    private val orderBooks = ProviderCache<KrakenPair, BookLevels>(clock, Duration.ofSeconds(10), Duration.ofSeconds(60))
 
     fun increment(pair: KrakenPair): BigDecimal? = metadata().observation?.value?.get(pair)?.increment
 
@@ -88,6 +90,32 @@ internal class KrakenMarket(
         Observation(candles, latest.timestamp.toInstant(), now)
     }
 
+    fun orderBook(pair: KrakenPair): ProviderResult<BookLevels> = orderBooks.get(pair) {
+        val key = metadata().observation?.value?.get(pair)?.responseKey ?: throw InvalidMarketData()
+        val response = result("Depth", "pair" to pair.requestSymbol, "count" to MAX_ORDER_BOOK_LEVELS.toString())
+        val observedAt = clock.instant()
+        val book = response.get(key)?.takeIf { response.size() == 1 && it.isJsonObject }?.asJsonObject
+            ?: throw InvalidMarketData()
+        val bids = bookLevels(book.get("bids"), reverseOrder())
+        val asks = bookLevels(book.get("asks"), naturalOrder())
+        if (bids.first().price > asks.first().price) throw InvalidMarketData()
+        Observation(BookLevels(bids, asks), observedAt, observedAt)
+    }
+
+    private fun bookLevels(value: JsonElement?, order: Comparator<BigDecimal>): List<BookLevel> {
+        val rows = value.array()?.takeIf { it.size() in 1..MAX_PROVIDER_BOOK_LEVELS } ?: throw InvalidMarketData()
+        // Kraken already aggregates by price. Repeated identical levels retain their original quantity.
+        val levels = TreeMap<BigDecimal, BigDecimal>(order)
+        for (element in rows) {
+            val row = element.array()?.takeIf { it.size() == 3 } ?: throw InvalidMarketData()
+            val price = row[0].decimal()?.positive() ?: throw InvalidMarketData()
+            val quantity = row[1].decimal()?.positive() ?: throw InvalidMarketData()
+            val previous = levels.putIfAbsent(price, quantity)
+            if (previous != null && previous.compareTo(quantity) != 0) throw InvalidMarketData()
+        }
+        return levels.entries.take(MAX_ORDER_BOOK_LEVELS).map { (price, quantity) -> BookLevel(price, quantity) }
+    }
+
     private fun metadata(): ProviderResult<Map<KrakenPair, PairMetadata>> = pairs.get(Unit) {
         val response = result("AssetPairs", "pair" to krakenPairs.joinToString(",") { it.requestSymbol })
         val fetchedAt = clock.instant()
@@ -126,6 +154,7 @@ internal class KrakenMarket(
         val ROOT = "https://api.kraken.com/0/public/".toHttpUrl()
         val USD_ALIASES = setOf("USD", "ZUSD")
         const val MAX_PROVIDER_ROWS = 721
+        const val MAX_PROVIDER_BOOK_LEVELS = 500
     }
 }
 

@@ -2,14 +2,18 @@ package ru.investnavigator.app.feature
 
 import android.app.Activity
 import android.content.Context
+import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
-import androidx.annotation.StringRes
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,24 +21,27 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,19 +65,8 @@ fun ClarityApp(baseUrl: String = BuildConfig.DEMO_API_URL) {
         FeatureFactory(context, baseUrl)
     })
     val state by model.state.collectAsStateWithLifecycle()
-    val dark = when (state.profile?.theme) {
-        ThemePreference.DARK -> true
-        ThemePreference.LIGHT -> false
-        else -> isSystemInDarkTheme()
-    }
-    val view = LocalView.current
-    SideEffect {
-        (view.context as? Activity)?.window?.let {
-            val bars = WindowCompat.getInsetsController(it, view)
-            bars.isAppearanceLightStatusBars = !dark
-            bars.isAppearanceLightNavigationBars = !dark
-        }
-    }
+    val dark = themeIsDark(state.profile?.theme)
+    ClaritySystemBars(dark)
     ClarityTheme(state.profile?.mode ?: state.setup.mode, dark) {
         Surface(
             Modifier.fillMaxSize().semantics { testTagsAsResourceId = true },
@@ -83,6 +79,22 @@ fun ClarityApp(baseUrl: String = BuildConfig.DEMO_API_URL) {
                 profile == null -> AuthScreen(state, model)
                 else -> key(profile.id) { FeatureNavigation(state, model, dark) }
             }
+        }
+    }
+}
+
+@Composable
+internal fun ClaritySystemBars(dark: Boolean, restoreDark: Boolean = dark) {
+    val view = LocalView.current
+    val currentRestoreDark by rememberUpdatedState(restoreDark)
+    val window = (view.context as? Activity)?.window ?: return
+    DisposableEffect(window, dark) {
+        val bars = androidx.core.view.WindowCompat.getInsetsController(window, view)
+        bars.isAppearanceLightStatusBars = !dark
+        bars.isAppearanceLightNavigationBars = !dark
+        onDispose {
+            bars.isAppearanceLightStatusBars = !currentRestoreDark
+            bars.isAppearanceLightNavigationBars = !currentRestoreDark
         }
     }
 }
@@ -146,9 +158,10 @@ private fun NavHostController.restoreFeatureRoute(route: String) {
     when (parts.first()) {
         "portfolio", "market", "assistant", "profile" -> switchTab(parts.first())
         "holdings" -> open("holdings")
-        "instrument" -> if (id?.matches(qualifiedId) == true) {
+        "instrument", "full_chart", "depth" -> if (id?.matches(qualifiedId) == true) {
             switchTab("market")
             open("instrument/$id")
+            if (parts.first() != "instrument") open("${parts.first()}/$id")
         }
         "trade" -> if (id?.matches(qualifiedId) == true && parts.getOrNull(2) in listOf("BUY", "SELL")) {
             switchTab("market")
@@ -202,7 +215,10 @@ private fun FeatureNavigation(state: FeatureState, model: FeatureViewModel, dark
                 return@LaunchedEffect
             }
         }
-        model.saveRoute(profile.id, if (activeRoute == "demo_verification") "profile" else activeRoute)
+        model.saveRoute(profile.id, when (activeRoute) {
+            "demo_verification", "setup_retake" -> "profile"
+            else -> activeRoute
+        })
     }
 
     val openInstrument: (String) -> Unit = { id ->
@@ -222,43 +238,55 @@ private fun FeatureNavigation(state: FeatureState, model: FeatureViewModel, dark
 
     BoxWithConstraints {
         val useRail = maxWidth >= 720.dp
+        val compactModeLabel = maxWidth < 360.dp || LocalDensity.current.fontScale > 1.15f
         Scaffold(
             topBar = {
                 if (tab != null) {
                     Surface(color = MaterialTheme.colorScheme.background) {
                         Row(
                             Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                                .padding(horizontal = 16.dp).heightIn(min = 48.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                                .padding(horizontal = ClaritySpacing.screen).heightIn(min = 56.dp),
+                            horizontalArrangement = Arrangement.spacedBy(ClaritySpacing.item),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ClarityWordmark()
-                            AssistChip(
+                            ClarityWordmark(Modifier.weight(1f))
+                            if (profile.demo && tab == FeatureTab.PORTFOLIO) {
+                                Surface(
+                                    Modifier.testTag("demo_account_badge"),
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    shape = MaterialTheme.shapes.small,
+                                ) {
+                                    Text(
+                                        stringResource(R.string.feature_demo_account_badge),
+                                        Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                }
+                            }
+                            val modeName = stringResource(modeLabel(profile.mode))
+                            val modeDescription = stringResource(R.string.feature_active_mode, modeName)
+                            OutlinedButton(
                                 onClick = { model.changeMode() }, enabled = !state.busy,
-                                label = { Text(stringResource(R.string.feature_active_mode, stringResource(modeLabel(profile.mode)))) },
-                                modifier = Modifier.heightIn(min = 48.dp).testTag("shell_mode"),
-                            )
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.heightIn(min = ClaritySpacing.touch).testTag("shell_mode")
+                                    .semantics { contentDescription = modeDescription },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            ) {
+                                Text(if (compactModeLabel) modeName else modeDescription)
+                            }
                         }
                     }
                 }
             },
             bottomBar = {
                 if (tab != null && !useRail) {
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                        FeatureTab.entries.forEach { item ->
-                            NavigationBarItem(
-                                selected = item == tab, onClick = { if (item != tab) nav.switchTab(item.route) },
-                                label = { TabLabel(item) }, icon = { TabIcon(item) },
-                                colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer),
-                                modifier = Modifier.testTag("tab_${item.route}"),
-                            )
-                        }
-                    }
+                    ClarityBottomBar(tab) { nav.switchTab(it.route) }
                 }
             },
             snackbarHost = { SnackbarHost(snackbar) },
         ) { padding ->
-            Row(Modifier.fillMaxSize().padding(padding)) {
+            Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                 if (tab != null && useRail) {
                     NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                         FeatureTab.entries.forEach { item ->
@@ -285,8 +313,11 @@ private fun FeatureNavigation(state: FeatureState, model: FeatureViewModel, dark
                     composable("market") { MarketScreen(state, model, openInstrument) }
                     composable("assistant") { AssistantHome(state, model, openConversation, startChat) }
                     composable("profile") {
-                        ProfileScreen(state, model, { nav.open("interests") }, { nav.open("risk") },
-                            { nav.open("experience") }, { nav.open("demo_verification") })
+                        ProfileScreen(state, model, { nav.open("interests") }, { nav.open("setup_retake") },
+                            { nav.open("demo_verification") })
+                    }
+                    composable("setup_retake") {
+                        SetupRetakeScreen(state, model, back, done = { nav.openPortfolio() })
                     }
                     composable("interests") { InterestsScreen(state, model, back) }
                     composable("risk") { RiskScreen(state, model, back) }
@@ -303,7 +334,18 @@ private fun FeatureNavigation(state: FeatureState, model: FeatureViewModel, dark
                                 model.createConversation(chat) { conversation ->
                                     nav.open(conversationRoute(conversation, id, range, session))
                                 }
-                            })
+                            },
+                            onOpenFullChart = { nav.open("full_chart/$id") },
+                            onOpenDepth = { nav.open("depth/$id") },
+                        )
+                    }
+                    composable("full_chart/{id}") { destination ->
+                        val id = destination.arguments?.getString("id")?.takeIf { it.matches(qualifiedId) } ?: return@composable
+                        FullChartScreen(id, state, model, dark, back)
+                    }
+                    composable("depth/{id}") { destination ->
+                        val id = destination.arguments?.getString("id")?.takeIf { it.matches(qualifiedId) } ?: return@composable
+                        MarketDepthScreen(id, state, model, back)
                     }
                     composable("trade/{id}/{side}") { destination ->
                         val id = destination.arguments?.getString("id").orEmpty()
@@ -345,8 +387,63 @@ private fun FeatureNavigation(state: FeatureState, model: FeatureViewModel, dark
 }
 
 @Composable
+private fun ClarityBottomBar(tab: FeatureTab, select: (FeatureTab) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val fontScale = LocalDensity.current.fontScale
+    val rows = FeatureTab.entries.chunked(if (fontScale >= 1.45f) 2 else FeatureTab.entries.size)
+    Surface(
+        color = if (fontScale > 1.15f) colors.surface else colors.surface.copy(alpha = .96f),
+        contentColor = colors.onSurface,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().windowInsetsPadding(
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
+            ).selectableGroup(),
+        ) {
+            HorizontalDivider(color = colors.outlineVariant)
+            rows.forEach { items ->
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    items.forEach { item ->
+                        val active = item == tab
+                        val fullLabel = stringResource(item.label)
+                        val compactLabel = if (item == FeatureTab.ASSISTANT) {
+                            stringResource(R.string.feature_assistant_tab)
+                        } else {
+                            fullLabel
+                        }
+                        val color by animateColorAsState(
+                            if (active) colors.primary else colors.onSurfaceVariant,
+                            spring(stiffness = 480f), label = "tab color",
+                        )
+                        Column(
+                            Modifier.weight(1f).heightIn(min = 56.dp).clip(MaterialTheme.shapes.small)
+                                .selectable(active, role = Role.Tab, onClick = { if (!active) select(item) })
+                                .semantics { if (compactLabel != fullLabel) contentDescription = fullLabel }
+                                .testTag("tab_${item.route}").padding(horizontal = 2.dp, vertical = 3.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                        ) {
+                            Box(Modifier.size(16.dp, 2.dp).background(if (active) color else androidx.compose.ui.graphics.Color.Transparent))
+                            CompositionLocalProvider(LocalContentColor provides color) { TabIcon(item) }
+                            Text(
+                                compactLabel, color = color, textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun TabLabel(tab: FeatureTab) {
-    Text(stringResource(tab.label), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(stringResource(tab.label), textAlign = TextAlign.Center)
 }
 
 @Composable
@@ -390,6 +487,8 @@ internal fun FeatureColumn(
     tag: String,
     back: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    compactHeader: Boolean = false,
+    titleAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(modifier.fillMaxSize().testTag(tag)) {
@@ -401,16 +500,29 @@ internal fun FeatureColumn(
                 .fillMaxHeight()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(horizontal = ClaritySpacing.screen, vertical = if (titleAction == null && !compactHeader) ClaritySpacing.section else 8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compactHeader) 6.dp else ClaritySpacing.item),
         ) {
-            if (back != null) TextButton(onClick = back, modifier = Modifier.testTag("navigate_back")) {
+            if (!compactHeader && back != null) TextButton(
+                onClick = back, modifier = Modifier.heightIn(min = ClaritySpacing.touch).testTag("navigate_back"),
+            ) {
                 Text(stringResource(R.string.feature_back))
             }
-            Text(
-                stringResource(title), Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (compactHeader && back != null) TextButton(onClick = back, modifier = Modifier.testTag("navigate_back")) {
+                    Text(stringResource(R.string.feature_back))
+                }
+                Text(
+                    stringResource(title), Modifier.weight(1f).semantics { heading() },
+                    style = when {
+                        compactHeader -> MaterialTheme.typography.titleMedium
+                        titleAction != null -> MaterialTheme.typography.headlineSmall
+                        else -> MaterialTheme.typography.headlineMedium
+                    },
+                    fontWeight = FontWeight.Bold,
+                )
+                titleAction?.invoke()
+            }
             content()
         }
     }
@@ -418,11 +530,12 @@ internal fun FeatureColumn(
 
 @Composable
 internal fun FeatureCard(
-    colors: CardColors = CardDefaults.outlinedCardColors(),
+    colors: CardColors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    OutlinedCard(Modifier.fillMaxWidth(), colors = colors) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    Card(Modifier.fillMaxWidth(), colors = colors, shape = MaterialTheme.shapes.large,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Column(Modifier.padding(ClaritySpacing.screen), verticalArrangement = Arrangement.spacedBy(ClaritySpacing.item), content = content)
     }
 }
 

@@ -18,6 +18,7 @@ internal class FeatureConfig(env: (String) -> String? = System::getenv) {
         moexQuotesDelayed = env("MARKET_MOEX_DELAYED") != "false",
         krakenEnabled = env("MARKET_KRAKEN") == "true",
         bankOfRussiaEnabled = env("MARKET_CBR") == "true",
+        krakenDepthEnabled = env("MARKET_KRAKEN_DEPTH") == "true",
     )
     val assistant = AssistantProviderConfig.fromEnvironment { name ->
         env(name)?.takeIf(String::isNotBlank)

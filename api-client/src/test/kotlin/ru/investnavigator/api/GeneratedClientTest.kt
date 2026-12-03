@@ -8,12 +8,55 @@ import ru.investnavigator.api.apis.MarketApi
 import ru.investnavigator.api.infrastructure.ApiClient
 import ru.investnavigator.api.models.ChangePeriod
 import ru.investnavigator.api.models.FreshnessStatus
+import ru.investnavigator.api.models.OrderBookAvailability
+import ru.investnavigator.api.models.OrderBookSource
+import ru.investnavigator.api.models.OrderBookUnavailableReason
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 class GeneratedClientTest {
+    @Test
+    fun decodesAvailableAndUnavailableOrderBookSnapshots() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(
+                """
+                {
+                  "instrumentId":"KRAKEN:BTC:USD", "availability":"AVAILABLE",
+                  "snapshot":{
+                    "symbol":"BTC/USD", "venue":"KRAKEN", "baseAsset":"BTC", "quoteAsset":"USD",
+                    "source":"KRAKEN_SPOT_REST", "observedAt":"2026-11-29T20:15:00Z", "freshness":"FRESH",
+                    "bids":[{"price":"90000.1", "quantity":"0.00000001"}],
+                    "asks":[{"price":"90000.2", "quantity":"0.1"}], "spread":"0.1"
+                  }
+                }
+                """.trimIndent(),
+            ))
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(
+                """{"instrumentId":"MOEX:TQBR:SBER","availability":"UNAVAILABLE","unavailableReason":"SUBSCRIPTION_REQUIRED"}""",
+            ))
+            val market = ApiClient(server.url("/").toString(), OkHttpClient.Builder(),
+                authName = "DemoBearer", bearerToken = "test-token").createService(MarketApi::class.java)
+            val available = assertNotNull(market.getInstrumentOrderBook("KRAKEN:BTC:USD", 1).body())
+            assertEquals(OrderBookAvailability.AVAILABLE, available.availability)
+            val snapshot = assertNotNull(available.snapshot)
+            assertEquals(OrderBookSource.KRAKEN_SPOT_REST, snapshot.source)
+            assertEquals(Instant.parse("2026-11-29T20:15:00Z"), snapshot.observedAt.toInstant())
+            assertEquals("0.00000001", snapshot.bids.single().quantity)
+            assertNull(available.unavailableReason)
+            val request = server.takeRequest()
+            assertEquals("/v1/instruments/KRAKEN:BTC:USD/order-book?limit=1", request.path)
+            assertEquals("Bearer test-token", request.getHeader("Authorization"))
+
+            val unavailable = assertNotNull(market.getInstrumentOrderBook("MOEX:TQBR:SBER").body())
+            assertEquals(OrderBookAvailability.UNAVAILABLE, unavailable.availability)
+            assertEquals(OrderBookUnavailableReason.SUBSCRIPTION_REQUIRED, unavailable.unavailableReason)
+            assertNull(unavailable.snapshot)
+        }
+    }
+
     @Test
     fun roundTripsQualifiedInstrumentAndDecodesQuote() = runBlocking {
         MockWebServer().use { server ->

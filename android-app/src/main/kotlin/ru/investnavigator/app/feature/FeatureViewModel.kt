@@ -6,15 +6,19 @@ import java.io.IOException
 import java.time.LocalDate
 import java.util.Locale
 import java.util.UUID
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import ru.investnavigator.app.R
 
 internal data class ResultState<T>(
@@ -43,6 +47,7 @@ internal data class FeatureState(
     val risk: ResultState<RiskProfile> = ResultState(),
     val instruments: Map<String, ResultState<InstrumentData>> = emptyMap(),
     val charts: Map<ChartKey, ResultState<CandleSeries>> = emptyMap(),
+    val marketDepth: Map<String, ResultState<MarketDepth>> = emptyMap(),
     val conversations: ResultState<List<Conversation>> = ResultState(),
     val messages: Map<UUID, ResultState<List<ChatMessage>>> = emptyMap(),
     val pendingTrade: TransactionRequest? = null,
@@ -86,6 +91,8 @@ internal class FeatureViewModel(
     private val mutable = MutableStateFlow(FeatureState())
     val state = mutable.asStateFlow()
     private val loads = mutableMapOf<String, Job>()
+    private val instrumentChartRequest = Mutex()
+    private val chartDisplays = mutableMapOf<String, ChartDisplayState>()
     private val conversationIds = mutableMapOf<ChatContext, UUID>()
     private var startup: Job? = null
 
@@ -132,6 +139,7 @@ internal class FeatureViewModel(
     private fun cancelLoads() {
         loads.values.forEach(Job::cancel)
         loads.clear()
+        chartDisplays.clear()
         conversationIds.clear()
     }
 
@@ -245,12 +253,43 @@ internal class FeatureViewModel(
         done()
     }
 
-    fun saveSelectedRisk(level: RiskProfile.Level, done: () -> Unit) = action {
-        val owner = mutable.value.profile?.id ?: return@action
+    private suspend fun applySelectedRisk(owner: UUID, level: RiskProfile.Level) {
         val result = repo.assess(level.toRiskAnswers())
         settings.selectedRisk(owner, level)
         loads.remove("risk")?.cancel()
         mutable.update { it.copy(settings = it.settings.copy(selectedRisk = level), risk = ResultState(value = result)) }
+    }
+
+    fun saveSelectedRisk(level: RiskProfile.Level, done: () -> Unit) = action {
+        val owner = mutable.value.profile?.id ?: return@action
+        applySelectedRisk(owner, level)
+        done()
+    }
+
+    fun saveSetupRetake(draft: SetupRetake, done: () -> Unit) = action {
+        val before = mutable.value
+        val owner = before.profile ?: return@action
+        val current = before.setupRetake()
+        if (draft.risk != null && draft.risk != current.risk) {
+            applySelectedRisk(owner.id, draft.risk)
+        }
+        if (draft.theme != current.theme) {
+            val profile = repo.updateProfile(ProfilePreferences(theme = draft.theme))
+            mutable.update { it.copy(profile = profile) }
+        }
+        if (draft.mode != current.mode || draft.experience != current.experience) {
+            val updated = repo.onboard(draft.mode, draft.experience, owner.onboardingCompletedAt)
+            mutable.update {
+                it.copy(
+                    profile = it.profile?.copy(
+                        mode = updated.mode,
+                        experience = updated.experience,
+                        onboardingCompletedAt = updated.completedAt,
+                    ),
+                    settings = it.settings.copy(experience = updated.experience),
+                )
+            }
+        }
         done()
     }
 
@@ -417,17 +456,88 @@ internal class FeatureViewModel(
         }
     }
 
-    fun chart(key: ChartKey, force: Boolean = false) = load("chart/$key", force,
-        { it.charts[key] ?: ResultState() },
-        { s, result -> s.copy(charts = s.charts + (key to result)) }) {
-        val requested = repo.candles(key.id, key.range.interval)
-        val series = if (requested.candles.isEmpty() && requested.interval != CandleInterval.DAY) {
-            repo.candles(key.id, CandleInterval.DAY)
-        } else requested
-        val sorted = series.candles.sortedBy { it.timestamp.toInstant() }
-        val cutoff = sorted.lastOrNull()?.timestamp?.minusDays(key.range.days)
-        series.copy(candles = sorted.filter { cutoff == null || it.timestamp.isAfter(cutoff) })
+    fun chartDisplay(id: String) = chartDisplays.getOrPut(id, ::ChartDisplayState)
+
+    suspend fun refreshInstrumentChart(key: ChartKey) = instrumentChartRequest.withLock {
+        val owner = mutable.value.profile?.id ?: return@withLock
+        coroutineScope {
+            launch { refreshInstrumentQuote(key.id, owner) }
+            refreshChart(key, owner)
+        }
     }
+
+    private suspend fun refreshInstrumentQuote(id: String, owner: UUID) {
+        loads["instrument/$id"]?.join()
+        if (mutable.value.profile?.id != owner) return
+        val previous = mutable.value.instruments[id] ?: ResultState()
+        fun publish(result: ResultState<InstrumentData>) {
+            mutable.update { state ->
+                if (state.profile?.id == owner) state.copy(instruments = state.instruments + (id to result)) else state
+            }
+        }
+        if (previous.value == null) publish(previous.copy(loading = true, error = null))
+        try {
+            val instrument = previous.value?.instrument ?: repo.instrument(id)
+            val lastQuote = previous.value?.quote?.value
+            val quote = try {
+                val fetched = repo.quote(id)
+                val value = if (fetched.unavailableReason == QuoteUnavailableReason.PROVIDER_UNAVAILABLE && lastQuote?.price != null) {
+                    lastQuote.copy(source = lastQuote.source.copy(freshness = FreshnessStatus.STALE))
+                } else fetched
+                ResultState(value = value)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                val stale = lastQuote?.copy(source = lastQuote.source.copy(freshness = FreshnessStatus.STALE))
+                ResultState(value = stale, error = error.featureError())
+            }
+            coroutineContext.ensureActive()
+            publish(ResultState(value = InstrumentData(instrument, quote)))
+        } catch (error: CancellationException) {
+            publish(previous)
+            throw error
+        } catch (error: Exception) {
+            publish(previous.copy(error = error.featureError()))
+        }
+    }
+
+    private suspend fun refreshChart(key: ChartKey, owner: UUID) {
+        val previous = mutable.value.charts[key] ?: ResultState()
+        fun publish(result: ResultState<CandleSeries>) {
+            mutable.update { state ->
+                if (state.profile?.id == owner) state.copy(charts = state.charts + (key to result)) else state
+            }
+        }
+        if (previous.value == null) publish(previous.copy(loading = true, error = null))
+        try {
+            val requested = repo.candles(key.id, key.range.interval)
+            val series = if (requested.candles.isEmpty() && requested.interval != CandleInterval.DAY) {
+                repo.candles(key.id, CandleInterval.DAY)
+            } else requested
+            val sorted = series.candles.sortedBy { it.timestamp.toInstant() }
+            val cutoff = sorted.lastOrNull()?.timestamp?.minusDays(key.range.days)
+            val lastSeries = previous.value
+            val value = if (sorted.isEmpty() && series.source.freshness == FreshnessStatus.UNAVAILABLE &&
+                lastSeries != null && lastSeries.candles.isNotEmpty()
+            ) {
+                lastSeries.copy(source = lastSeries.source.copy(freshness = FreshnessStatus.STALE))
+            } else {
+                series.copy(candles = sorted.filter { cutoff == null || it.timestamp.isAfter(cutoff) })
+            }
+            coroutineContext.ensureActive()
+            publish(ResultState(value = value))
+        } catch (error: CancellationException) {
+            publish(previous)
+            throw error
+        } catch (error: Exception) {
+            val stale = previous.value?.let { it.copy(source = it.source.copy(freshness = FreshnessStatus.STALE)) }
+            publish(ResultState(value = stale, error = error.featureError()))
+        }
+    }
+
+    fun marketDepth(id: String, force: Boolean = false) = load("market-depth/$id", force,
+        { it.marketDepth[id] ?: ResultState() },
+        { state, result -> state.copy(marketDepth = state.marketDepth + (id to result)) }) { repo.marketDepth(id) }
 
     fun submitTrade(proposed: TransactionRequest, done: (UUID) -> Unit) = action {
         val owner = mutable.value.profile?.id ?: return@action

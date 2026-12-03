@@ -139,6 +139,25 @@ def main():
     assert quote["previousClose"] == {"amount": "254.65", "currency": "RUB"}
     assert quote["changePercent"] == "2.10" and quote["source"] == source
     if clarity:
+        order_book = path + "/order-book"
+        assert request(order_book, status=401)["code"] == "unauthorized"
+        for limit in ("0", "21", "x", "1&limit=2"):
+            assert request(f"{order_book}?limit={limit}", token=beginner, status=400)["code"] == "invalid_request"
+        assert request("/v1/instruments/MOEX:TQBR:OTHER/order-book", token=beginner, status=404)["code"] == "not_found"
+        depth = request(order_book, token=beginner)
+        assert depth["availability"] == "AVAILABLE" and depth["instrumentId"] == SBER
+        book = depth["snapshot"]
+        assert book["source"] == "DEMO_SYNTHETIC" and book["observedAt"].endswith("Z")
+        assert book["freshness"] == "FRESH" and book["baseAsset"] == "SBER" and book["quoteAsset"] == "RUB"
+        bids, asks = ([Decimal(level["price"]) for level in book[side]] for side in ("bids", "asks"))
+        assert len(bids) == len(asks) == 10 and bids == sorted(set(bids), reverse=True) and asks == sorted(set(asks))
+        assert Decimal(book["spread"]) == asks[0] - bids[0] > 0
+        for pair in ("BTC", "ETH"):
+            demo_crypto = request(f"/v1/instruments/DEMOCRYPTO:{pair}:USD/order-book", token=beginner)
+            assert demo_crypto["unavailableReason"] == "UNSUPPORTED_INSTRUMENT" and "snapshot" not in demo_crypto
+            request(f"/v1/instruments/KRAKEN:{pair}:USD/order-book", token=beginner, status=404)
+        assert request(path + "/quote", token=beginner) == quote
+    if clarity:
         previous_closes = {
             "MOEX:TQBR:VTBR": "120", "DEMO:FICTIONAL:BLB": "16.10",
             "DEMOCRYPTO:BTC:USD": "59000", "DEMOCRYPTO:ETH:USD": "3021",

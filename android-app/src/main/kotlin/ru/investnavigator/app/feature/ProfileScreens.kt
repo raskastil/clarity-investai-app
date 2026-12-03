@@ -24,8 +24,7 @@ internal fun ProfileScreen(
     state: FeatureState,
     model: FeatureViewModel,
     interests: () -> Unit,
-    risk: () -> Unit,
-    experience: () -> Unit,
+    retake: () -> Unit,
     verification: () -> Unit,
 ) {
     val profile = checkNotNull(state.profile)
@@ -49,7 +48,7 @@ internal fun ProfileScreen(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     if (name.isNotBlank()) Text(name, style = MaterialTheme.typography.titleLarge)
-                    Text(stringResource(if (profile.demo) R.string.feature_demo_label else R.string.feature_account_label))
+                    Text(stringResource(if (profile.demo) R.string.feature_demo_profile else R.string.feature_account_label))
                 }
             }
             TextButton(
@@ -62,29 +61,16 @@ internal fun ProfileScreen(
                 model.saveName(name.trim())
             }
         }
-        ProfileStatistics(state, model)
         FeatureCard {
             SectionTitle(R.string.feature_settings)
             Text(stringResource(R.string.feature_theme), style = MaterialTheme.typography.titleMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThemePreference.entries.forEach { theme ->
-                    val label = when (theme) {
-                        ThemePreference.SYSTEM -> R.string.feature_theme_system
-                        ThemePreference.LIGHT -> R.string.feature_theme_light
-                        ThemePreference.DARK -> R.string.feature_theme_dark
-                    }
-                    FilterChip(
-                        selected = theme == (profile.theme ?: ThemePreference.SYSTEM),
-                        enabled = !state.busy,
-                        label = { Text(stringResource(label)) },
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("theme_${theme.name.lowercase()}"),
-                        onClick = { model.preferences(ProfilePreferences(theme = theme)) },
-                    )
-                }
+            ThemeChoices(profile.theme ?: ThemePreference.SYSTEM, !state.busy) { theme ->
+                model.preferences(ProfilePreferences(theme = theme))
             }
             HorizontalDivider()
             Text(stringResource(R.string.feature_language))
-            HorizontalDivider()
+        }
+        FeatureCard {
             Text(stringResource(R.string.feature_setup_mode), style = MaterialTheme.typography.titleMedium)
             ProfileModeChoices(profile.mode, !state.busy) { model.changeMode(it) }
             HorizontalDivider()
@@ -100,11 +86,12 @@ internal fun ProfileScreen(
             }
         }
         FeatureCard {
-            ProfileSetting(R.string.feature_interests, null, "profile_markets", interests)
-            ProfileSetting(R.string.feature_risk_title, (state.risk.value?.level ?: state.settings.selectedRisk)?.let(::riskLabel), "profile_risk", risk)
-            ProfileSetting(R.string.feature_risk_experience, state.settings.experience?.let(::experienceLabel), "profile_experience", experience)
-            ProfileSetting(R.string.feature_demo_check, null, "profile_verification", verification)
+            ProfileSetting(R.string.feature_retake_onboarding, "profile_retake", retake, !state.busy)
+            HorizontalDivider()
+            ProfileSetting(R.string.feature_interests, "profile_markets", interests)
+            ProfileSetting(R.string.feature_profile_document_preview, "profile_verification", verification)
         }
+        ProfileStatistics(state, model)
         if (profile.demo) {
             TextButton(onClick = { confirmReset = true }, enabled = !state.busy,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("demo_reset")) {
@@ -157,11 +144,33 @@ private fun AvatarSymbol(avatar: ProfileAvatar, name: String, modifier: Modifier
 }
 
 @Composable
-private fun ProfileSetting(label: Int, detail: Int?, tag: String, click: () -> Unit) {
-    TextButton(onClick = click, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(label), Modifier.weight(1f))
-            if (detail != null) Text(stringResource(detail), Modifier.weight(1f), textAlign = TextAlign.End)
+private fun ProfileSetting(label: Int, tag: String, click: () -> Unit, enabled: Boolean = true) {
+    OutlinedButton(
+        onClick = click, enabled = enabled, shape = MaterialTheme.shapes.small,
+        modifier = Modifier.fillMaxWidth().heightIn(min = ClaritySpacing.touch).testTag(tag),
+    ) {
+        Text(stringResource(label), Modifier.fillMaxWidth())
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ThemeChoices(
+    selected: ThemePreference, enabled: Boolean, tagPrefix: String = "theme", choose: (ThemePreference) -> Unit,
+) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ThemePreference.entries.forEach { theme ->
+            val label = when (theme) {
+                ThemePreference.SYSTEM -> R.string.feature_theme_system
+                ThemePreference.LIGHT -> R.string.feature_theme_light
+                ThemePreference.DARK -> R.string.feature_theme_dark
+            }
+            FilterChip(
+                selected = theme == selected, enabled = enabled,
+                label = { Text(stringResource(label)) },
+                modifier = Modifier.heightIn(min = ClaritySpacing.touch).testTag("${tagPrefix}_${theme.name.lowercase()}"),
+                onClick = { if (theme != selected) choose(theme) },
+            )
         }
     }
 }
@@ -169,12 +178,13 @@ private fun ProfileSetting(label: Int, detail: Int?, tag: String, click: () -> U
 private val moscow = ZoneId.of("Europe/Moscow")
 private val statsDateFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.forLanguageTag("ru"))
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProfileStatistics(state: FeatureState, model: FeatureViewModel) {
     var daily by rememberSaveable { mutableStateOf(false) }
     FeatureCard {
         SectionTitle(R.string.feature_statistics)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(daily, { daily = true }, { Text(stringResource(R.string.feature_stats_day)) }, Modifier.heightIn(min = 48.dp))
             FilterChip(!daily, { daily = false }, { Text(stringResource(R.string.feature_stats_period)) }, Modifier.heightIn(min = 48.dp))
         }
@@ -220,7 +230,7 @@ private fun StatResult(gain: Money, percent: String) {
     val color = changeColor(gain.amount)
     Text(
         stringResource(R.string.feature_stats_change, signed(gain.amount, moneyText(gain)), signed(percent, decimalText(percent, 2))),
-        color = color, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+        color = color, style = MaterialTheme.typography.titleLarge.clarityNumbers(), fontWeight = FontWeight.SemiBold,
     )
 }
 

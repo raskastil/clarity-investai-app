@@ -3,6 +3,7 @@ package ru.investnavigator.app.feature
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -23,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -48,13 +48,17 @@ internal fun OnboardingScreen(state: FeatureState, model: FeatureViewModel, dark
     val mode = modeOverride ?: experience?.suggestedMode ?: ExperienceMode.BEGINNER
     val back: () -> Unit = {
         if (!state.busy && stage != SetupStage.EXPERIENCE) {
-            model.saveSetupDraft(draft.copy(stage = SetupStage.entries[stage.ordinal - 1]))
+            model.saveSetupDraft(draft.copy(
+                stage = SetupStage.entries[stage.ordinal - 1],
+                experience = experience, modeOverride = modeOverride, risk = risk,
+                currency = currency, interests = interests.toSet(),
+            ))
         }
     }
     BackHandler(stage != SetupStage.EXPERIENCE, back)
     ClarityTheme(mode, dark) {
         Column(
-            Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp),
+            Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = ClaritySpacing.screen),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(
@@ -64,12 +68,18 @@ internal fun OnboardingScreen(state: FeatureState, model: FeatureViewModel, dark
             ) {
                 ClarityWordmark()
                 if (stage != SetupStage.EXPERIENCE) {
-                    TextButton(onClick = back, enabled = !state.busy, modifier = Modifier.testTag("navigate_back")) {
+                    TextButton(
+                        onClick = back, enabled = !state.busy,
+                        modifier = Modifier.heightIn(min = ClaritySpacing.touch).testTag("navigate_back"),
+                    ) {
                         Text(stringResource(R.string.feature_back))
                     }
                 }
             }
-            val progress by animateFloatAsState((stage.ordinal + 1) / 4f, tween(240), label = "onboarding progress")
+            val progress by animateFloatAsState(
+                (stage.ordinal + 1f) / SetupStage.entries.size, spring(stiffness = 500f),
+                label = "onboarding progress",
+            )
             LinearProgressIndicator(progress = { progress }, modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth())
             AnimatedContent(
                 targetState = stage, modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().weight(1f),
@@ -86,6 +96,7 @@ internal fun OnboardingScreen(state: FeatureState, model: FeatureViewModel, dark
                 ) {
                     when (page) {
                         SetupStage.EXPERIENCE -> {
+                            PortfolioPreview(mode)
                             SectionTitle(R.string.feature_onboarding_experience)
                             ExperienceChoices(experience, !state.busy) {
                                 experience = it
@@ -96,7 +107,6 @@ internal fun OnboardingScreen(state: FeatureState, model: FeatureViewModel, dark
                                     style = MaterialTheme.typography.bodySmall)
                             }
                             ModePicker(mode, !state.busy) { modeOverride = it.takeUnless { value -> value == experience?.suggestedMode } }
-                            PortfolioPreview(mode)
                         }
                         SetupStage.RISK -> {
                             SectionTitle(R.string.feature_risk_title)
@@ -158,12 +168,79 @@ internal fun OnboardingScreen(state: FeatureState, model: FeatureViewModel, dark
 }
 
 @Composable
+internal fun SetupRetakeScreen(
+    state: FeatureState, model: FeatureViewModel, cancel: () -> Unit, done: () -> Unit,
+) {
+    val owner = checkNotNull(state.profile)
+    val current = state.setupRetake()
+    var experience by rememberSaveable(owner.id) { mutableStateOf(current.experience) }
+    var selectedRisk by rememberSaveable(owner.id) { mutableStateOf<RiskProfile.Level?>(null) }
+    var mode by rememberSaveable(owner.id) { mutableStateOf(current.mode) }
+    var theme by rememberSaveable(owner.id) { mutableStateOf(current.theme) }
+    val draft = SetupRetake(experience, selectedRisk ?: current.risk, mode, theme)
+    LaunchedEffect(owner.id) { model.risk() }
+    BackHandler { if (!state.busy) cancel() }
+
+    val dark = themeIsDark(theme)
+    ClaritySystemBars(dark, restoreDark = themeIsDark(current.theme))
+    ClarityTheme(mode, dark) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                FeatureColumn(R.string.feature_retake_onboarding, "setup_retake", modifier = Modifier.weight(1f)) {
+                    SectionTitle(R.string.feature_onboarding_experience)
+                    ExperienceChoices(experience, !state.busy) {
+                        if (it != experience) {
+                            experience = it
+                            mode = it.suggestedMode
+                        }
+                    }
+                    SectionTitle(R.string.feature_risk_title)
+                    Text(stringResource(R.string.feature_choose_risk))
+                    if (state.risk.loading && draft.risk == null) LoadingMark()
+                    ErrorLine(state.risk.error) { model.risk(true) }
+                    RiskChoices(draft.risk, !state.busy) { selectedRisk = it }
+                    SectionTitle(R.string.feature_setup_mode)
+                    ModePicker(mode, !state.busy) { mode = it }
+                    SectionTitle(R.string.feature_theme)
+                    ThemeChoices(theme, !state.busy, tagPrefix = "retake_theme") { theme = it }
+                    PortfolioPreview(mode)
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(
+                    Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(
+                        horizontal = ClaritySpacing.screen, vertical = 8.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ActionStatus(state)
+                    ClarityActions(
+                        R.string.feature_save, "retake_save", { model.saveSetupRetake(draft, done) },
+                        R.string.feature_cancel, "retake_cancel", cancel,
+                        enabled = !state.busy,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun ClarityWordmark(modifier: Modifier = Modifier) {
-    Text(
-        stringResource(R.string.feature_app_name), modifier.semantics { heading() },
-        color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.Bold,
-    )
+    Row(
+        modifier, verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        val accent = MaterialTheme.colorScheme.primary
+        Canvas(Modifier.size(19.dp)) {
+            val stroke = 2.dp.toPx()
+            drawLine(accent, Offset(size.width * .1f, size.height * .62f), Offset(size.width * .39f, size.height * .82f), stroke, StrokeCap.Round)
+            drawLine(accent, Offset(size.width * .39f, size.height * .82f), Offset(size.width * .88f, size.height * .18f), stroke, StrokeCap.Round)
+        }
+        Text(
+            stringResource(R.string.feature_app_name), Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+        )
+    }
 }
 
 internal fun modeLabel(mode: ExperienceMode) =
@@ -224,7 +301,7 @@ private fun SetupChoice(label: Int, detail: Int?, selected: Boolean, enabled: Bo
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.medium
     val outline by androidx.compose.animation.animateColorAsState(
-        if (selected) colors.primary else colors.outlineVariant, tween(240), label = "choice outline",
+        if (selected) colors.primary else colors.outlineVariant, spring(stiffness = 500f), label = "choice outline",
     )
     Surface(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).border(1.dp, outline, shape)
@@ -307,22 +384,14 @@ internal fun MarketInterestChoices(selected: Set<String>, enabled: Boolean, mark
 }
 
 @Composable
-private fun PortfolioPreview(mode: ExperienceMode) {
+internal fun PortfolioPreview(mode: ExperienceMode) {
     val pro = mode == ExperienceMode.PRO
-    val accent by androidx.compose.animation.animateColorAsState(
-        if (pro) Color(0xff6760d0) else Color(0xff008a76), tween(240), label = "preview color",
-    )
-    val candleAlpha by animateFloatAsState(if (pro) 1f else 0f, tween(260), label = "chart style")
-    val guide = MaterialTheme.colorScheme.outlineVariant
-    FeatureCard {
+    val accent = androidx.compose.ui.graphics.Color(0xffc7ceff)
+    val candleAlpha by animateFloatAsState(if (pro) 1f else 0f, spring(stiffness = 420f), label = "chart style")
+    val guide = accent.copy(alpha = .2f)
+    AccentPanel {
         Text(stringResource(R.string.feature_preview_portfolio), style = MaterialTheme.typography.labelLarge)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("248 500 ₽", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text("+10,94 %", style = MaterialTheme.typography.titleSmall)
-        }
-        HorizontalDivider()
-        Text("SBER · 260,00 ₽", style = MaterialTheme.typography.labelLarge)
-        Canvas(Modifier.fillMaxWidth().height(70.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(70.dp).testTag("mode_preview_chart")) {
             val points = listOf(.76f, .68f, .71f, .50f, .54f, .31f, .36f, .20f)
             val step = size.width / points.size
             for (fraction in listOf(.25f, .5f, .75f)) {
@@ -340,6 +409,12 @@ private fun PortfolioPreview(mode: ExperienceMode) {
                 drawRect(accent, Offset(x - 3.dp.toPx(), top), Size(6.dp.toPx(), bottom - top), alpha = candleAlpha)
             }
             drawPath(line, accent, alpha = 1f - candleAlpha, style = Stroke(width = 2.dp.toPx()))
+        }
+        Text("SBER · 260,00 ₽", style = MaterialTheme.typography.labelLarge)
+        HorizontalDivider()
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("248 500 ₽", style = MaterialTheme.typography.titleLarge.clarityNumbers(), fontWeight = FontWeight.Bold)
+            Text("+10,94 %", style = MaterialTheme.typography.titleSmall)
         }
         Text(
             stringResource(if (pro) R.string.feature_pro_description else R.string.feature_beginner_description),
