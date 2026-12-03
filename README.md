@@ -6,58 +6,18 @@
 
 ## Скриншоты Clarity
 
-На снимках показан демо-счёт с учебными данными.
+Экраны приложения на Android-эмуляторе с учебными данными. Нажмите на снимок, чтобы открыть его в полном размере.
 
 <table>
   <tr>
-    <td align="center">
-      <a href="docs/qa/clarity/01-onboarding-lite.png"><img src="docs/qa/clarity/01-onboarding-lite.png" width="240" alt="Настройка Lite с линейным графиком"></a><br>
-      Настройка Lite с линейным графиком
-    </td>
-    <td align="center">
-      <a href="docs/qa/clarity/02-onboarding-pro.png"><img src="docs/qa/clarity/02-onboarding-pro.png" width="240" alt="Настройка Pro со свечным графиком"></a><br>
-      Настройка Pro со свечным графиком
-    </td>
+    <td align="center"><a href="docs/screenshots/onboarding.png"><img src="docs/screenshots/onboarding.png" width="240" alt="Выбор опыта и режима"></a><br>Выбор опыта и режима</td>
+    <td align="center"><a href="docs/screenshots/portfolio.png"><img src="docs/screenshots/portfolio.png" width="240" alt="Учебный портфель"></a><br>Учебный портфель</td>
+    <td align="center"><a href="docs/screenshots/chart.png"><img src="docs/screenshots/chart.png" width="240" alt="Полный график инструмента"></a><br>Полный график инструмента</td>
   </tr>
   <tr>
-    <td align="center">
-      <a href="docs/qa/clarity/03-demo-portfolio.png"><img src="docs/qa/clarity/03-demo-portfolio.png" width="240" alt="Учебный портфель в режиме Lite"></a><br>
-      Учебный портфель в режиме Lite
-    </td>
-    <td align="center">
-      <a href="docs/qa/clarity/04-demo-holdings.png"><img src="docs/qa/clarity/04-demo-holdings.png" width="240" alt="Активы учебного портфеля и позиция SBER"></a><br>
-      Активы учебного портфеля и позиция SBER
-    </td>
-  </tr>
-  <tr>
-    <td align="center">
-      <a href="docs/qa/clarity/05-sber-chart-lite.png"><img src="docs/qa/clarity/05-sber-chart-lite.png" width="240" alt="Полный линейный график SBER за три месяца"></a><br>
-      Полный линейный график SBER за три месяца
-    </td>
-    <td align="center">
-      <a href="docs/qa/clarity/06-sber-context-chat.png"><img src="docs/qa/clarity/06-sber-context-chat.png" width="240" alt="Разбор SBER в чате с контекстом графика"></a><br>
-      Разбор SBER в чате с контекстом графика
-    </td>
-  </tr>
-  <tr>
-    <td align="center">
-      <a href="docs/qa/clarity/08-demo-profile.png"><img src="docs/qa/clarity/08-demo-profile.png" width="240" alt="Учебный профиль с повторным онбордингом"></a><br>
-      Учебный профиль с повторным онбордингом
-    </td>
-    <td align="center">
-      <a href="docs/qa/clarity/07-sber-chart-pro.png"><img src="docs/qa/clarity/07-sber-chart-pro.png" width="240" alt="Полный свечной график SBER в режиме Pro"></a><br>
-      Полный свечной график SBER в режиме Pro
-    </td>
-  </tr>
-  <tr>
-    <td align="center">
-      <a href="docs/qa/clarity/10-sber-demo-order-book.png"><img src="docs/qa/clarity/10-sber-demo-order-book.png" width="240" alt="Учебный стакан SBER с ценами и объёмом"></a><br>
-      Учебный стакан SBER с ценами и объёмом
-    </td>
-    <td align="center">
-      <a href="docs/qa/clarity/09-demo-trade-review.png"><img src="docs/qa/clarity/09-demo-trade-review.png" width="240" alt="Проверка учебной продажи 20 акций SBER"></a><br>
-      Проверка учебной продажи 20 акций SBER
-    </td>
+    <td align="center"><a href="docs/screenshots/market-depth.png"><img src="docs/screenshots/market-depth.png" width="240" alt="Учебный биржевой стакан"></a><br>Учебный биржевой стакан</td>
+    <td align="center"><a href="docs/screenshots/chat.png"><img src="docs/screenshots/chat.png" width="240" alt="Разбор инструмента в чате"></a><br>Разбор инструмента в чате</td>
+    <td align="center"><a href="docs/screenshots/sale-receipt.png"><img src="docs/screenshots/sale-receipt.png" width="240" alt="Результат учебной продажи"></a><br>Результат учебной продажи</td>
   </tr>
 </table>
 
