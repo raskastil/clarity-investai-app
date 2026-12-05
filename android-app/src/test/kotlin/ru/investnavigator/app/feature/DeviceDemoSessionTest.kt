@@ -1,5 +1,7 @@
 package ru.investnavigator.app.feature
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
@@ -123,6 +125,52 @@ class DeviceDemoSessionTest {
         assertEquals(serverDemo, vault.demo())
         assertNull(vault.active())
         assertEquals(first, reopened.deviceDemo(ExperienceMode.BEGINNER))
+    }
+
+    @Test
+    fun skipWithNoSelectionsOpensDevicePortfolioAndKeepsItThroughRetake() = checkDeviceOnboarding(skip = true)
+
+    @Test
+    fun explicitDeviceEntryOpensDevicePortfolioAndKeepsItThroughRetake() = checkDeviceOnboarding(skip = false)
+
+    private fun checkDeviceOnboarding(skip: Boolean) = runTest {
+        val vault = DemoVault()
+        val settings = TestFeatureStorage()
+        val remote = object : FeatureRepository by unsupportedRepository() {
+            override suspend fun restore(): Pair<Credentials, Profile>? = null
+            override suspend fun capabilities(): Capabilities = throw java.io.IOException()
+        }
+        fun start() = FeatureViewModel(OfflineAwareRepository(remote, session(), vault), settings, vault,
+            CoroutineScope(Dispatchers.Unconfined))
+        val app = start()
+        assertTrue(app.state.value.needsSetup)
+        if (skip) app.skipSetup(SetupDraft()) else {
+            app.saveSetupDraft(SetupDraft(stage = SetupStage.ACCESS))
+            app.deviceDemo()
+        }
+        assertNull(app.state.value.error)
+        assertTrue(vault.active()!!.deviceDemo)
+        assertFalse(app.state.value.needsSetup)
+        val owner = checkNotNull(app.state.value.profile)
+        assertEquals(ExperienceMode.BEGINNER, owner.mode)
+        app.portfolio()
+        assertEquals("248500.00", app.state.value.portfolio.value!!.overview.openValue.amount)
+        assertEquals(5, app.state.value.portfolio.value!!.positions.size)
+
+        val before = app.state.value.setupRetake()
+        val preview = before.copy(mode = ExperienceMode.PRO, risk = RiskProfile.Level.BALANCED)
+        // The wizard owns the preview locally. Closing it performs no repository operation.
+        assertEquals(before, start().state.value.setupRetake())
+        var saved = false
+        app.saveSetupRetake(preview) { saved = true }
+        assertTrue(saved)
+        val restored = start()
+        restored.risk()
+        restored.portfolio()
+        assertEquals(owner.id, restored.state.value.profile!!.id)
+        assertEquals(preview, restored.state.value.setupRetake())
+        assertEquals("248500.00", restored.state.value.portfolio.value!!.overview.openValue.amount)
+        assertFalse(restored.state.value.needsSetup)
     }
 
     private fun unsupportedRepository(): FeatureRepository = java.lang.reflect.Proxy.newProxyInstance(

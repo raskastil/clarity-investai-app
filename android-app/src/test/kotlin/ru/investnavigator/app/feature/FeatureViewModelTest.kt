@@ -18,7 +18,7 @@ class FeatureViewModelTest {
     private val at = OffsetDateTime.parse("2026-10-30T15:40:00Z")
     private val demo = Profile(UUID.randomUUID(), ExperienceMode.BEGINNER, true, "RUB")
     private val account = Profile(UUID.randomUUID(), ExperienceMode.PRO, false, "USD", onboardingCompletedAt = at)
-    private val local = TestStorage()
+    private val local = TestFeatureStorage()
     private val repo = TestRepository(demo, account)
 
     @Test
@@ -362,44 +362,44 @@ class FeatureViewModelTest {
         override suspend fun messages(id: UUID) = messages[id].orEmpty()
     }
 
-    private class TestStorage : FeatureVault, FeatureSettings {
-        val records = mutableMapOf<UUID, OwnerSettings>()
-        var draft = SetupDraft()
-        var demoCredentials: Credentials? = null
-        private val messages = mutableMapOf<UUID, PendingMessage?>()
-        private val trades = mutableMapOf<UUID, TransactionRequest?>()
-        override suspend fun read(owner: UUID) = records[owner] ?: OwnerSettings()
-        override suspend fun active(): Credentials? = null
-        override suspend fun demo(): Credentials? = demoCredentials
-        override suspend fun activate(credentials: Credentials) = Unit
-        override suspend fun signOut(credentials: Credentials) = Unit
-        override suspend fun name(owner: UUID, value: String) { records[owner] = read(owner).copy(displayName = value) }
-        override suspend fun interests(owner: UUID, value: Set<String>) { records[owner] = read(owner).copy(interests = value) }
-        override suspend fun route(owner: UUID, value: String) { records[owner] = read(owner).copy(route = value) }
-        override suspend fun finishOnboarding(owner: UUID) {
-            records[owner] = read(owner).copy(onboardingDone = true, setupInProgress = false)
-        }
-        override suspend fun setupDraft() = draft
-        override suspend fun saveSetupDraft(draft: SetupDraft) { this.draft = draft }
-        override suspend fun setupChoices(owner: UUID, draft: SetupDraft) {
-            records[owner] = read(owner).copy(
-                interests = draft.interests, selectedRisk = draft.risk, experience = draft.experience, setupInProgress = true,
-            )
-        }
-        override suspend fun selectedRisk(owner: UUID, value: RiskProfile.Level?) {
-            records[owner] = read(owner).copy(selectedRisk = value)
-        }
-        override suspend fun avatar(owner: UUID, value: ProfileAvatar) { records[owner] = read(owner).copy(avatar = value) }
-        override suspend fun pendingMessage(owner: UUID) = messages[owner]
-        override suspend fun saveMessage(owner: UUID, message: PendingMessage?) { messages[owner] = message }
-        override suspend fun pendingTrade(owner: UUID) = trades[owner]
-        override suspend fun saveTrade(owner: UUID, request: TransactionRequest?) { trades[owner] = request }
-    }
-
     private companion object {
         fun unexpectedCalls(): FeatureRepository =
             Proxy.newProxyInstance(FeatureRepository::class.java.classLoader, arrayOf(FeatureRepository::class.java)) {
                 _, method, _ -> error("Unexpected repository call: ${method.name}")
             } as FeatureRepository
     }
+}
+
+internal class TestFeatureStorage : FeatureVault, FeatureSettings {
+    val records = mutableMapOf<UUID, OwnerSettings>()
+    var draft = SetupDraft()
+    var demoCredentials: Credentials? = null
+    private val messages = mutableMapOf<UUID, PendingMessage?>()
+    private val trades = mutableMapOf<UUID, TransactionRequest?>()
+    override suspend fun read(owner: UUID) = records[owner] ?: OwnerSettings()
+    override suspend fun active(): Credentials? = null
+    override suspend fun demo(): Credentials? = demoCredentials
+    override suspend fun activate(credentials: Credentials) = Unit
+    override suspend fun signOut(credentials: Credentials) = Unit
+    override suspend fun name(owner: UUID, value: String) { records[owner] = read(owner).copy(displayName = value) }
+    override suspend fun interests(owner: UUID, value: Set<String>) { records[owner] = read(owner).copy(interests = value) }
+    override suspend fun route(owner: UUID, value: String) { records[owner] = read(owner).copy(route = value) }
+    override suspend fun finishOnboarding(owner: UUID) {
+        records[owner] = read(owner).copy(onboardingDone = true, setupInProgress = false)
+    }
+    override suspend fun setupDraft() = draft
+    override suspend fun saveSetupDraft(draft: SetupDraft) { this.draft = draft }
+    override suspend fun setupChoices(owner: UUID, draft: SetupDraft) {
+        records[owner] = read(owner).copy(
+            interests = draft.interests, selectedRisk = draft.risk, experience = draft.experience, setupInProgress = true,
+        )
+    }
+    override suspend fun selectedRisk(owner: UUID, value: RiskProfile.Level?) {
+        records[owner] = read(owner).copy(selectedRisk = value)
+    }
+    override suspend fun avatar(owner: UUID, value: ProfileAvatar) { records[owner] = read(owner).copy(avatar = value) }
+    override suspend fun pendingMessage(owner: UUID) = messages[owner]
+    override suspend fun saveMessage(owner: UUID, message: PendingMessage?) { messages[owner] = message }
+    override suspend fun pendingTrade(owner: UUID) = trades[owner]
+    override suspend fun saveTrade(owner: UUID, request: TransactionRequest?) { trades[owner] = request }
 }
