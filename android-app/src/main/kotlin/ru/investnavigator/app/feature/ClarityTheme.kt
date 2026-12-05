@@ -74,6 +74,7 @@ internal object ClarityMotion {
     const val page = 240
 }
 
+internal val LocalClarityMode = staticCompositionLocalOf { ExperienceMode.BEGINNER }
 internal val LocalClarityDark = staticCompositionLocalOf { false }
 
 private val baseTypography = Typography()
@@ -124,7 +125,7 @@ internal fun ClarityTheme(mode: ExperienceMode, dark: Boolean, content: @Composa
             secondaryContainer = secondaryContainer, onSecondaryContainer = onSecondaryContainer,
         )
     }
-    CompositionLocalProvider(LocalClarityDark provides dark) {
+    CompositionLocalProvider(LocalClarityDark provides dark, LocalClarityMode provides mode) {
         MaterialTheme(
             colorScheme = colors,
             shapes = clarityShapes,

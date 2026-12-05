@@ -26,6 +26,7 @@ private enum class AuthPage(val title: Int) {
 @Composable
 internal fun AuthScreen(state: FeatureState, model: FeatureViewModel) {
     var page by rememberSaveable { mutableStateOf(AuthPage.WELCOME) }
+    var parents by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
@@ -35,7 +36,8 @@ internal fun AuthScreen(state: FeatureState, model: FeatureViewModel) {
     var feedback by rememberSaveable { mutableStateOf<Int?>(null) }
     var validation by rememberSaveable { mutableStateOf<Int?>(null) }
     val focus = LocalFocusManager.current
-    fun open(next: AuthPage, notice: Int? = null) {
+    fun open(next: AuthPage, notice: Int? = null, push: Boolean = true) {
+        if (push) parents = ArrayList(parents + page.name)
         focus.clearFocus()
         model.clearError()
         validation = null
@@ -45,7 +47,15 @@ internal fun AuthScreen(state: FeatureState, model: FeatureViewModel) {
         page = next
     }
     val back = {
-        if (!state.busy) open(if (page in listOf(AuthPage.LOGIN, AuthPage.DOCUMENT)) AuthPage.WELCOME else AuthPage.LOGIN)
+        if (!state.busy && parents.isNotEmpty()) {
+            val previous = AuthPage.valueOf(parents.last())
+            parents = ArrayList(parents.dropLast(1))
+            open(previous, push = false)
+        }
+    }
+    fun loginAfter(notice: Int) {
+        parents = arrayListOf(AuthPage.WELCOME.name)
+        open(AuthPage.LOGIN, notice, push = false)
     }
     val changeSetup: (() -> Unit)? = if (state.setup.experience != null || state.setup.risk != null ||
         state.setup.modeOverride != null || state.setup.interests.isNotEmpty() || state.setup.currency != "RUB") {
@@ -58,9 +68,9 @@ internal fun AuthScreen(state: FeatureState, model: FeatureViewModel) {
             VerificationScreen(back)
             return@Box
         }
-        FeatureColumn(page.title, "auth_${page.name.lowercase()}", if (page == AuthPage.WELCOME) changeSetup else back) {
+        FeatureColumn(if (page == AuthPage.WELCOME) R.string.feature_complete_setup else page.title, "auth_${page.name.lowercase()}", if (page == AuthPage.WELCOME) changeSetup else back) {
             if (page == AuthPage.WELCOME) {
-                PortfolioPreview(state.setup.mode)
+                ClarityWordmark()
                 Text(stringResource(R.string.feature_welcome_intro))
                 Text(stringResource(R.string.feature_active_mode, stringResource(modeLabel(state.setup.mode))))
                 ActionStatus(state)
@@ -81,7 +91,6 @@ internal fun AuthScreen(state: FeatureState, model: FeatureViewModel) {
                 return@FeatureColumn
             }
 
-            ClarityWordmark()
             val needsEmail = page in listOf(AuthPage.LOGIN, AuthPage.REGISTER, AuthPage.FORGOT)
             val needsPassword = page in listOf(AuthPage.LOGIN, AuthPage.REGISTER, AuthPage.RESET)
             val needsCode = page in listOf(AuthPage.VERIFY, AuthPage.RESET)
@@ -130,9 +139,9 @@ internal fun AuthScreen(state: FeatureState, model: FeatureViewModel) {
                     AuthPage.REGISTER -> model.register(email.trim(), password, RegistrationDetails(
                         firstName.trim().ifEmpty { null }, lastName.trim().ifEmpty { null }, ageBand,
                     )) { open(AuthPage.VERIFY, R.string.feature_code_sent) }
-                    AuthPage.VERIFY -> model.verify(code.trim()) { open(AuthPage.LOGIN, R.string.feature_email_verified) }
+                    AuthPage.VERIFY -> model.verify(code.trim()) { loginAfter(R.string.feature_email_verified) }
                     AuthPage.FORGOT -> model.forgot(email.trim()) { open(AuthPage.RESET, R.string.feature_code_sent) }
-                    AuthPage.RESET -> model.resetPassword(code.trim(), password) { open(AuthPage.LOGIN, R.string.feature_password_saved) }
+                    AuthPage.RESET -> model.resetPassword(code.trim(), password) { loginAfter(R.string.feature_password_saved) }
                     AuthPage.WELCOME, AuthPage.DOCUMENT -> Unit
                 }
             }

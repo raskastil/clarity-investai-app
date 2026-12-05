@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 APP_ID = "ru.investnavigator.app"
 SBER = "MOEX:TQBR:SBER"
 SBER_QUESTION = "Что произошло с акциями Сбербанка сегодня? Объясни, что показывает график."
-DISCLOSURE = "ИИ может ошибаться. Проверяйте данные перед принятием решений."
+DISCLOSURE = "ИИ может ошибаться. Проверяйте данные перед принятием решения."
 
 
 class AndroidScreen:
@@ -106,9 +106,16 @@ def exercise(screen, record_sale):
     screen.find(DISCLOSURE)
     layout = screen.hierarchy()
     assert len(screen.matches(layout, SBER_QUESTION)) == 1, "Expected one visible SBER question"
-    screen.tap("chat_back_instrument")
+    screen.tap("navigate_back")
+    screen.find("instrument_screen")
 
-    screen.tap("instrument_switch_mode", scroll=False)
+    screen.tap("navigate_back")
+    screen.tap("navigate_back")
+    screen.tap("tab_profile")
+    screen.tap("mode_pro", scroll=True)
+    screen.tap("tab_portfolio")
+    screen.tap("open_holdings", scroll=True)
+    screen.tap(f"holding_{SBER}", scroll=True)
     screen.tap("chart_candles", scroll=True)
     screen.find("chart_point_close", scroll=True)
     screen.scroll(screen.hierarchy(), down=True)
@@ -135,7 +142,8 @@ def exercise(screen, record_sale):
     screen.find("100 шт.", scroll=True)
     screen.run("shell", "am", "force-stop", APP_ID)
     screen.run("shell", "am", "start", "-n", f"{APP_ID}/.demo.MainActivity")
-    screen.find("Мои активы")
+    screen.find("Основной портфель")
+    screen.tap("open_holdings", scroll=True)
     screen.find("100 шт.", scroll=True)
 
 

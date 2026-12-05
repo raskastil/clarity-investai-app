@@ -18,9 +18,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import java.time.Duration
+import java.time.ZonedDateTime
+import java.time.ZoneId
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ru.investnavigator.app.R
 
@@ -35,6 +42,22 @@ private fun movement(value: String, formatted: String): String {
         1 -> "↑ +$magnitude"
         -1 -> "↓ −$magnitude"
         else -> "→ $magnitude"
+    }
+}
+
+@Composable
+internal fun ObserveRanking(model: FeatureViewModel) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, model) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val zone = ZoneId.of("Europe/Moscow")
+            while (true) {
+                model.ranking(true)
+                val now = ZonedDateTime.now(zone)
+                val nextMonth = YearMonth.from(now).plusMonths(1).atDay(1).atStartOfDay(zone)
+                delay(Duration.between(now, nextMonth).toMillis().coerceAtLeast(1L))
+            }
+        }
     }
 }
 
@@ -75,7 +98,7 @@ internal fun MonthlyRankingCard(state: FeatureState, model: FeatureViewModel, op
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun RankingScreen(state: FeatureState, model: FeatureViewModel, back: () -> Unit) {
-    LaunchedEffect(state.profile?.id) { model.ranking(true) }
+    ObserveRanking(model)
     val viewer = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
     FeatureColumn(R.string.clarity_ranking, "ranking_screen", back) {

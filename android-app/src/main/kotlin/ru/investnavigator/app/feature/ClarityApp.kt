@@ -4,20 +4,16 @@ import android.app.Activity
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,7 +28,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -204,7 +199,7 @@ private fun FeatureNavigation(state: FeatureState, model: FeatureViewModel, dark
                                 Modifier.testTag("demo_account_badge"),
                                 color = MaterialTheme.colorScheme.secondaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                shape = MaterialTheme.shapes.small,
+                                shape = MaterialTheme.shapes.extraSmall,
                             ) {
                                 Text(
                                     stringResource(R.string.feature_demo_account_badge),
@@ -237,7 +232,20 @@ private fun FeatureNavigation(state: FeatureState, model: FeatureViewModel, dark
                 }
                 composable("holdings") { HoldingsScreen(state, model, back, openInstrument) }
                 composable("market") { MarketScreen(state, model, openInstrument) }
-                composable("assistant") { AssistantHome(state, model, openConversation) { startChat(it, false) } }
+                composable("assistant") {
+                    LaunchedEffect(profile.id) { model.conversations() }
+                    val ordinary = state.conversations.value.orEmpty().filter { it.context.kind == ChatContext.Kind.PORTFOLIO }
+                        .maxByOrNull { it.createdAt }
+                    if (ordinary == null) {
+                        AssistantHome(state, model, openConversation, { startChat(it, false) })
+                    } else {
+                        ConversationScreen(ordinary.id, state, model, back = null, instrument = openInstrument,
+                            historyAction = { nav.open("chat_history") }, portfolio = { nav.openPortfolio() })
+                    }
+                }
+                composable("chat_history") {
+                    AssistantHome(state, model, openConversation, { startChat(it, false) }, back)
+                }
                 composable("profile") {
                     ProfileScreen(state, model, { nav.open("interests") }, { nav.open("setup_retake") },
                         { nav.open("demo_verification") }, { nav.open("ranking") })
@@ -292,8 +300,15 @@ private fun FeatureNavigation(state: FeatureState, model: FeatureViewModel, dark
                     val id = destination.arguments?.getString("id")?.uuidOrNull() ?: return@composable
                     val range = destination.arguments?.getString("range")?.rangeOrNull()
                     val session = destination.arguments?.getString("session")?.dateOrNull()
+                    val ask = destination.arguments?.getString("question") == "true"
+                    val instrument = destination.arguments?.getString("instrument")?.takeIf { it.matches(qualifiedId) }
+                    val hint = when {
+                        instrument != null -> ChatContext(ChatContext.Kind.INSTRUMENT, instrument)
+                        ask -> ChatContext(ChatContext.Kind.PORTFOLIO)
+                        else -> null
+                    }
                     ConversationScreen(id, state, model, back, openInstrument,
-                        askOnEntry = destination.arguments?.getString("question") == "true",
+                        askOnEntry = ask, contextHint = hint,
                         chartRange = range, sessionDate = session,
                         portfolio = { nav.openPortfolio() })
                 }

@@ -3,7 +3,6 @@ package ru.investnavigator.app.feature
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -252,7 +251,7 @@ private fun SetupChoice(label: Int, detail: Int?, selected: Boolean, enabled: Bo
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.medium
     val outline by androidx.compose.animation.animateColorAsState(
-        if (selected) colors.primary else colors.outlineVariant, spring(stiffness = 500f), label = "choice outline",
+        if (selected) colors.primary else colors.outlineVariant, tween(ClarityMotion.control), label = "choice outline",
     )
     Surface(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).border(1.dp, outline, shape)
@@ -338,7 +337,7 @@ internal fun MarketInterestChoices(selected: Set<String>, enabled: Boolean, mark
 internal fun PortfolioPreview(mode: ExperienceMode) {
     val pro = mode == ExperienceMode.PRO
     val accent = if (pro) androidx.compose.ui.graphics.Color(0xff86ead8) else androidx.compose.ui.graphics.Color(0xffc7ceff)
-    val candleAlpha by animateFloatAsState(if (pro) 1f else 0f, spring(stiffness = 420f), label = "chart style")
+    val candleAlpha by animateFloatAsState(if (pro) 1f else 0f, tween(ClarityMotion.control), label = "chart style")
     val guide = accent.copy(alpha = .2f)
     AccentPanel {
         Text(stringResource(R.string.feature_preview_portfolio), style = MaterialTheme.typography.labelLarge)

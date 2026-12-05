@@ -13,7 +13,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -26,9 +25,10 @@ import ru.investnavigator.app.R
 @Composable
 internal fun AssistantHome(
     state: FeatureState, model: FeatureViewModel, open: (UUID) -> Unit, create: (ChatContext) -> Unit,
+    back: (() -> Unit)? = null,
 ) {
     LaunchedEffect(state.profile?.id) { model.conversations() }
-    FeatureColumn(R.string.feature_assistant, "assistant_screen") {
+    FeatureColumn(if (back == null) R.string.feature_assistant_tab else R.string.feature_chat_history, "assistant_screen", back) {
         Text(stringResource(R.string.feature_assistant_intro))
         ActionStatus(state)
         FeatureButton(R.string.feature_new_portfolio_chat, "assistant_new", !state.busy) {
@@ -61,16 +61,17 @@ internal fun AssistantHome(
 @Composable
 private fun ContextTitle(context: ChatContext?): String =
     if (context?.kind == ChatContext.Kind.INSTRUMENT && context.instrumentId != null) {
-        stringResource(R.string.feature_instrument_chat, context.instrumentId?.substringAfterLast(':').orEmpty())
+        stringResource(R.string.feature_instrument_chat, context.instrumentId.substringAfterLast(':'))
     } else {
         stringResource(R.string.feature_portfolio_chat)
     }
 
 @Composable
 internal fun ConversationScreen(
-    id: UUID, state: FeatureState, model: FeatureViewModel, back: () -> Unit,
-    instrument: (String) -> Unit, askOnEntry: Boolean = false,
-    chartRange: ChartRange? = null, sessionDate: LocalDate? = null, portfolio: () -> Unit,
+    id: UUID, state: FeatureState, model: FeatureViewModel, back: (() -> Unit)?,
+    instrument: (String) -> Unit, askOnEntry: Boolean = false, contextHint: ChatContext? = null,
+    chartRange: ChartRange? = null, sessionDate: LocalDate? = null, historyAction: (() -> Unit)? = null,
+    portfolio: () -> Unit,
 ) {
     LaunchedEffect(id) {
         model.conversations()
@@ -78,7 +79,7 @@ internal fun ConversationScreen(
     }
     val conversation = state.conversations.value?.firstOrNull { it.id == id }
     val pending = state.pendingMessage?.takeIf { it.conversationId == id }
-    val context = conversation?.context ?: pending?.request?.context
+    val context = conversation?.context ?: pending?.request?.context ?: contextHint
     val target = context?.instrumentId
     val result = state.messages[id] ?: ResultState()
     val history = result.value.orEmpty()
@@ -116,7 +117,7 @@ internal fun ConversationScreen(
         pending != null && history.any { it.role == ChatMessage.Role.USER && it.id == pending.request.id && it.text == text }
     }
     val blockedByOther = state.pendingMessage != null && pending == null
-    val canCompose = result.value != null && result.error == null && !state.busy && !blockedByOther &&
+    val canCompose = context != null && result.value != null && result.error == null && !state.busy && !blockedByOther &&
         pending == null && !retryInitial && (initialQuestion == null || !hasEmptyHistory)
     val followups = history.lastOrNull { it.role == ChatMessage.Role.ASSISTANT }?.questions.orEmpty()
     val fallbackQuestions = if (target == claritySberId) {
@@ -130,7 +131,8 @@ internal fun ConversationScreen(
     } else emptyList()
 
     Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-        FeatureColumn(R.string.feature_assistant_tab, "conversation_screen", back, Modifier.weight(1f)) {
+        FeatureColumn(R.string.feature_assistant_tab, "conversation_screen", back, Modifier.weight(1f),
+            titleAction = historyAction?.let { open -> { TextButton(onClick = open) { Text(stringResource(R.string.feature_chat_history)) } } }) {
             if (target != null) {
                 val item = state.instruments[target]?.value?.instrument
                 val symbol = item?.symbol ?: target.substringAfterLast(':')
@@ -144,6 +146,7 @@ internal fun ConversationScreen(
             } else {
                 Text(ContextTitle(context), style = MaterialTheme.typography.titleLarge)
             }
+            if (context == null) ErrorLine(state.conversations.error) { model.conversations(true) }
             ResultBlock(result, { model.messages(id, true) }) { messages ->
                 if (messages.isEmpty() && displayPending == null) Text(stringResource(R.string.feature_first_message))
                 messages.sortedBy { it.timestamp }.forEach { message ->

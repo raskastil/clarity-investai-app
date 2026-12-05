@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -29,8 +31,8 @@ internal fun ProfileScreen(
     ranking: () -> Unit,
 ) {
     val profile = checkNotNull(state.profile)
+    ObserveRanking(model)
     LaunchedEffect(profile.id) {
-        model.ranking(true)
         model.portfolio()
         model.ledger()
         model.catalog()
@@ -47,19 +49,19 @@ internal fun ProfileScreen(
         ActionStatus(state)
         FeatureCard {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                AvatarSymbol(state.settings.avatar, name)
+                val avatarLabel = stringResource(R.string.feature_choose_avatar)
+                IconButton(onClick = { chooseAvatar = true }, enabled = !state.busy,
+                    modifier = Modifier.size(56.dp).testTag("profile_avatar").semantics { contentDescription = avatarLabel }) {
+                    AvatarSymbol(state.settings.avatar, state.settings.displayName)
+                }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(state.settings.displayName.ifBlank { stringResource(R.string.clarity_player) }, style = MaterialTheme.typography.titleLarge)
                     Text(stringResource(if (profile.demo) R.string.feature_demo_profile else R.string.feature_account_label))
                 }
+                TextButton(onClick = { editName = !editName }, enabled = !state.busy,
+                    modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.clarity_edit_name)) }
             }
-            TextButton(
-                onClick = { chooseAvatar = true }, enabled = !state.busy,
-                modifier = Modifier.heightIn(min = 48.dp).testTag("profile_avatar"),
-            ) { Text(stringResource(R.string.feature_choose_avatar)) }
-            TextButton(onClick = { editName = !editName }, enabled = !state.busy,
-                modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.clarity_edit_name)) }
             if (editName) {
                 FeatureField(name, { name = it.take(80) }, R.string.feature_name, "profile_name", enabled = !state.busy)
                 FeatureButton(R.string.feature_save, "save_name", !state.busy && name.trim() != state.settings.displayName) {
@@ -78,6 +80,20 @@ internal fun ProfileScreen(
             }
             HorizontalDivider()
             Text(stringResource(R.string.feature_language))
+            if (!profile.demo) {
+                HorizontalDivider()
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.clarity_ai_consent), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.clarity_ai_consent_detail), style = MaterialTheme.typography.bodySmall)
+                    }
+                    val label = stringResource(R.string.clarity_ai_consent)
+                    Switch(checked = profile.allowExternalModels, enabled = !state.busy,
+                        onCheckedChange = { model.preferences(ProfilePreferences(allowExternalModels = it)) },
+                        modifier = Modifier.testTag("external_model_consent").semantics { contentDescription = label })
+                }
+            }
         }
         FeatureCard {
             Text(stringResource(R.string.feature_setup_mode), style = MaterialTheme.typography.titleMedium)

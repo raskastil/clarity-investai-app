@@ -28,5 +28,7 @@
     <string name="clarity_public_alias">Публичный псевдоним</string>
     <string name="clarity_join">Участвовать в рейтинге</string>
     <string name="clarity_leave">Выйти из рейтинга</string>
-    <string name="clarity_edit_name">Изменить имя</string>
+    <string name="clarity_edit_name">Имя</string>
+    <string name="clarity_ai_consent">Передавать сводку портфеля модели</string>
+    <string name="clarity_ai_consent_detail">При доступном внешнем ИИ разрешить передачу долей категорий активов для разбора портфеля.</string>
 </resources>
