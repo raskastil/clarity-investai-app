@@ -7,7 +7,8 @@ const chart = LightweightCharts.createChart(container, {
     layout: { attributionLogo: false, fontSize: 11 },
     crosshair: { mode: LightweightCharts.CrosshairMode.Magnet },
     timeScale: { lockVisibleTimeRangeOnResize: true },
-    handleScroll: { vertTouchDrag: false },
+    handleScroll: { vertTouchDrag: false, horzTouchDrag: true },
+    handleScale: { pinch: true, axisPressedMouseMove: true },
 });
 const candleSeries = chart.addSeries(LightweightCharts.CandlestickSeries, {
     borderVisible: false,
@@ -71,6 +72,16 @@ chart.subscribeClick(({ time }) => {
     window.ChartSelection?.select(revision, index);
 });
 
+let lastGestureIndex = -1;
+chart.subscribeCrosshairMove(({ time, sourceEvent }) => {
+    // Programmatic crosshair updates also invoke this callback.
+    if (!sourceEvent || rendering) return;
+    const index = timeIndexes.get(timeKey(time));
+    if (index === undefined || index === lastGestureIndex) return;
+    lastGestureIndex = index;
+    window.ChartSelection?.select(revision, index);
+});
+
 function viewport() {
     const range = chart.timeScale().getVisibleLogicalRange();
     if (!range || points.length === 0) return null;
@@ -130,16 +141,18 @@ function applyStyle(options) {
                 return moscowDay.format(new Date(timeKey(time)));
             },
         },
-        grid: { vertLines: { color: gridColor }, horzLines: { color: gridColor } },
+        grid: { vertLines: { color: gridColor, visible: candles }, horzLines: { color: gridColor } },
         timeScale: {
             timeVisible: intraday,
+            borderColor: gridColor,
+            ticksVisible: true,
             tickMarkFormatter: (time, mark) => {
                 if (!intraday) return null;
                 const date = time * 1000;
                 return mark < LightweightCharts.TickMarkType.Time ? moscowDay.format(date) : moscowTime.format(date);
             },
         },
-        rightPriceScale: { scaleMargins: { top: 0.12, bottom: volume ? 0.26 : 0.12 } },
+        rightPriceScale: { borderColor: gridColor, entireTextOnly: true, scaleMargins: { top: 0.12, bottom: volume ? 0.26 : 0.12 } },
     });
     container.setAttribute("aria-label", candles ? "Свечной график цены" : "Линейный график цен закрытия");
     candleSeries.applyOptions({ visible: candles, upColor: up, downColor: down, wickUpColor: up, wickDownColor: down, priceFormat });
@@ -219,6 +232,7 @@ window.renderChart = (bars, options, nextRevision, selected, initialViewport) =>
         if (nextRevision !== revision) {
             updateSeries(bars, initialViewport);
             revision = nextRevision;
+            lastGestureIndex = -1;
         }
         window.selectBar(selected);
     } finally {

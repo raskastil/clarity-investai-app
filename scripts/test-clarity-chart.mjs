@@ -35,6 +35,7 @@ function chartFixture() {
             };
         },
         applyOptions(next) { calls.style = next; },
+        subscribeCrosshairMove(handler) { this.move = handler; },
         subscribeClick(handler) { this.click = handler; },
         timeScale: () => timeScale,
         clearCrosshairPosition() {},
@@ -62,6 +63,11 @@ test("last-bar correction and append update every series while keeping the pan a
     assert.deepEqual(calls.bridges.at(-1), [1, "2026-10-14", -5, 5]);
     chart.click({ time: { year: 2026, month: 10, day: 14 } });
     assert.deepEqual(calls.selection, [1, 13]);
+
+    chart.move({ time: bars[11].time, sourceEvent: { type: "touchmove" } });
+    assert.deepEqual(calls.selection, [1, 11]);
+    chart.move({ time: bars[15].time });
+    assert.deepEqual(calls.selection, [1, 11]);
 
     const revised = [...bars.slice(0, -1), { ...bar(20, 267.25), volume: 1400 }];
     window.renderChart(revised, options, 2, 13, null);

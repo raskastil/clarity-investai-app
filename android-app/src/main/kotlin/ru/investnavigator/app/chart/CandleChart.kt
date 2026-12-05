@@ -3,6 +3,8 @@ package ru.investnavigator.app.chart
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -21,6 +23,7 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.Locale
+import kotlin.math.abs
 
 private const val chartPage = "file:///android_asset/chart/index.html"
 private const val attributionUrl = "https://www.tradingview.com/"
@@ -157,6 +160,31 @@ private class LocalCandleView(context: Context, viewport: ChartViewport?) : WebV
             }
         }
         loadUrl(chartPage)
+    }
+
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var startX = 0f
+    private var startY = 0f
+    private var chartGesture = false
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                startX = event.x
+                startY = event.y
+                chartGesture = false
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> chartGesture = true
+            MotionEvent.ACTION_MOVE -> if (!chartGesture) {
+                val dx = abs(event.x - startX)
+                val dy = abs(event.y - startY)
+                val holdingCrosshair = event.eventTime - event.downTime >= ViewConfiguration.getLongPressTimeout()
+                chartGesture = (dx > touchSlop && dx > dy) || holdingCrosshair
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> chartGesture = false
+        }
+        parent?.requestDisallowInterceptTouchEvent(chartGesture)
+        return super.onTouchEvent(event)
     }
 
     fun render(nextPayload: String, nextOptions: String, nextSelection: Int) {

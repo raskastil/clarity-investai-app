@@ -4,11 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -21,7 +22,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -56,60 +61,75 @@ internal fun MarketScreen(state: FeatureState, model: FeatureViewModel, open: (S
     var venue by rememberSaveable { mutableStateOf<String?>(null) }
     var kind by rememberSaveable { mutableStateOf<InstrumentKind?>(null) }
     val focus = LocalFocusManager.current
-    FeatureColumn(R.string.feature_market, "market_screen") {
-        OutlinedTextField(
-            query, { query = it }, Modifier.fillMaxWidth().testTag("market_search"),
-            label = { Text(stringResource(R.string.feature_market_search)) }, singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-        )
-        ResultBlock(state.catalog, { model.catalog(true) }) { catalog ->
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = venue == null, onClick = { venue = null }, modifier = Modifier.testTag("market_all"),
-                    label = { Text(stringResource(R.string.feature_all_markets)) })
-                catalog.markets.forEach { market ->
-                    FilterChip(
-                        selected = venue == market.id, onClick = { venue = market.id.takeUnless { it == venue } },
-                        label = { Text(market.name) }, modifier = Modifier.testTag("market_${market.id}"),
-                    )
-                }
+    val catalog = state.catalog.value
+    val term = query.trim()
+    val instruments = remember(catalog, term, venue, kind, state.settings.interests) {
+        catalog?.instruments.orEmpty().filter { item ->
+            (venue == null || venue == item.marketId) && (kind == null || kind == item.kind) &&
+                (term.isEmpty() || item.symbol.contains(term, true) || item.name.contains(term, true) ||
+                    item.id.contains(term, true))
+        }.sortedWith(compareByDescending<Instrument> { it.marketId in state.settings.interests }.thenBy { it.symbol })
+    }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxSize().imePadding().testTag("market_screen"),
+            contentPadding = PaddingValues(16.dp)) {
+            item {
+                Text(stringResource(R.string.feature_market), Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("market_search"),
+                    label = { Text(stringResource(R.string.feature_market_search)) }, singleLine = true,
+                    shape = MaterialTheme.shapes.small, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))
+                if (state.catalog.loading) LoadingMark()
+                ErrorLine(state.catalog.error) { model.catalog(true) }
             }
-            catalog.markets.firstOrNull { it.id == venue }?.let { MarketCapability(it) }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                InstrumentKind.entries.forEach { type ->
-                    FilterChip(
-                        selected = kind == type, onClick = { kind = type.takeUnless { kind == it } },
-                        label = { Text(stringResource(kindLabel(type))) }, modifier = Modifier.testTag("kind_${type.name.lowercase()}"),
-                    )
-                }
-            }
-            val term = query.trim()
-            val items = catalog.instruments.filter { item ->
-                (venue == null || venue == item.marketId) && (kind == null || kind == item.kind) &&
-                    (term.isEmpty() || item.symbol.contains(term, true) || item.name.contains(term, true) ||
-                        item.id.contains(term, true))
-            }.sortedWith(compareByDescending<Instrument> { it.marketId in state.settings.interests }.thenBy { it.symbol })
-            if (items.isEmpty()) {
-                Text(stringResource(R.string.feature_market_empty), Modifier.testTag("market_empty"))
-                TextButton(onClick = { query = ""; venue = null; kind = null }) {
-                    Text(stringResource(R.string.feature_clear_filters))
-                }
-            }
-            items.forEach { item ->
-                key(item.id) {
-                    Column(
-                        Modifier.fillMaxWidth()
-                            .clickable(role = Role.Button) { focus.clearFocus(); open(item.id) }
-                            .testTag("instrument_${item.id}").padding(vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(item.symbol, style = MaterialTheme.typography.titleMedium)
-                        Text(item.name)
-                        Text(stringResource(R.string.feature_instrument_metadata,
-                            item.marketId, stringResource(kindLabel(item.kind)), item.currency),
-                            style = MaterialTheme.typography.bodySmall)
+            if (catalog != null) {
+                item {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = venue == null, onClick = { venue = null }, modifier = Modifier.testTag("market_all"),
+                            label = { Text(stringResource(R.string.feature_all_markets)) })
+                        catalog.markets.forEach { market ->
+                            FilterChip(selected = venue == market.id, onClick = { venue = market.id.takeUnless { it == venue } },
+                                label = { Text(market.name) }, modifier = Modifier.testTag("market_${market.id}"))
+                        }
                     }
+                    catalog.markets.firstOrNull { it.id == venue }?.let { MarketCapability(it) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        InstrumentKind.entries.forEach { type ->
+                            FilterChip(selected = kind == type, onClick = { kind = type.takeUnless { kind == it } },
+                                label = { Text(stringResource(kindLabel(type))) }, modifier = Modifier.testTag("kind_${type.name.lowercase()}"))
+                        }
+                    }
+                    if (state.profile?.demo == true) {
+                        Text(stringResource(R.string.clarity_screen_demo_data_source),
+                            Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (instruments.isEmpty()) {
+                        Text(stringResource(R.string.feature_market_empty), Modifier.testTag("market_empty"))
+                        TextButton(onClick = { query = ""; venue = null; kind = null }) { Text(stringResource(R.string.feature_clear_filters)) }
+                    }
+                }
+                items(instruments, key = { it.id }) { item ->
+                    LaunchedEffect(item.id, state.profile?.id) { model.instrument(item.id) }
+                    val result = state.instruments[item.id]
+                    val quote = result?.value?.quote?.value
                     HorizontalDivider()
+                    InstrumentRow(item, "instrument_${item.id}", { focus.clearFocus(); open(item.id) }) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                            Text("${item.marketId} · ${stringResource(kindLabel(item.kind))}", Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                                Text(quote?.price?.let { moneyText(it) } ?: if (result == null || result.loading) "…"
+                                    else stringResource(R.string.market_no_price), style = MaterialTheme.typography.bodyMedium.clarityNumbers())
+                                quote?.changePercent?.let { change ->
+                                    PriceMove(change, stringResource(R.string.clarity_screen_percent, signed(change, decimalText(change, 2))))
+                                }
+                            }
+                        }
+                        if (state.profile?.demo != true && quote != null) SourceLine(quote.source)
+                    }
                 }
             }
         }
@@ -143,15 +163,15 @@ internal fun SourceLine(source: DataSource, modifier: Modifier = Modifier, showS
         stringResource(R.string.clarity_screen_demo_data_source)
     } else source.name
     Text(stringResource(R.string.feature_source_line, name, stringResource(label), marketDateText(source.timestamp, showSeconds)),
-        modifier = modifier, style = MaterialTheme.typography.bodySmall)
+        modifier = modifier, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
 }
 
 internal const val claritySberId = "MOEX:TQBR:SBER"
 
 @Composable
 internal fun DemoNewsSource(source: DataSource) {
-    Text(stringResource(R.string.clarity_screen_demo_news_label), style = MaterialTheme.typography.labelMedium)
-    SourceLine(source)
+    Text(stringResource(R.string.market_demo_news) + " · Clarity · " + marketDateText(source.timestamp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
@@ -191,20 +211,20 @@ internal fun InstrumentScreen(
         FeatureColumn(R.string.feature_instrument, "instrument_screen", back, Modifier.weight(1f), compactHeader = true) {
             ActionStatus(state)
             ResultBlock(state.instruments[id] ?: ResultState(), retryChart) { (instrument, quote) ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        instrument.name, Modifier.weight(1f).testTag("instrument_title").semantics { heading() },
-                        style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold,
-                    )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    InstrumentMark(instrument)
+                    Column(Modifier.weight(1f)) {
+                        Text(instrument.symbol, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold)
+                        Text(instrument.name, Modifier.testTag("instrument_title"), style = MaterialTheme.typography.titleMedium)
+                    }
                     if (switchMode != null) {
                         val currentMode = stringResource(if (pro) R.string.clarity_screen_mode_pro else R.string.clarity_screen_mode_lite)
                         val otherMode = stringResource(if (pro) R.string.clarity_screen_mode_lite else R.string.clarity_screen_mode_pro)
                         val action = stringResource(R.string.clarity_screen_mode_switch, currentMode, otherMode)
-                        OutlinedButton(
-                            onClick = switchMode,
-                            enabled = !state.busy,
-                            modifier = Modifier.testTag("instrument_switch_mode").semantics { contentDescription = action },
-                        ) {
+                        TextButton(onClick = switchMode, enabled = !state.busy,
+                            modifier = Modifier.testTag("instrument_switch_mode").semantics { contentDescription = action }) {
                             Text(currentMode)
                         }
                     }
@@ -214,47 +234,31 @@ internal fun InstrumentScreen(
                     InstrumentKind.FUND -> R.string.clarity_screen_fund_type
                     InstrumentKind.CRYPTO -> R.string.clarity_screen_crypto_type
                 }
-                Text(
-                    instrument.symbol + " · " + stringResource(R.string.clarity_screen_instrument_market, stringResource(type), instrument.marketId),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Text(stringResource(R.string.clarity_screen_instrument_market, stringResource(type), instrument.marketId),
+                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 ResultBlock(quote, retryChart) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { QuoteHeader(it, instrument.kind) }
                 }
 
-                FeatureCard {
-                    SectionTitle(R.string.feature_chart)
-                    ChartRangePicker(display)
-                    ChartModePicker(pro, display)
-                    ChartStatus(result, retryChart)
-                    result.value?.let { series ->
-                        if (series.candles.isNotEmpty()) {
-                            PriceChart(series, pro, dark, display, Modifier.fillMaxWidth().height(248.dp))
-                        }
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (onOpenFullChart != null) {
-                            ChartControl(R.string.feature_full_chart, "open_full_chart", onOpenFullChart)
-                        }
-                        if (onOpenDepth != null) {
-                            ChartControl(R.string.feature_market_depth, "open_market_depth", onOpenDepth)
-                        }
-                    }
-                    result.value?.let { series ->
-                        if (series.candles.isNotEmpty()) {
-                            ChartOverlays(series, pro, display)
-                            ChartDetails(series, pro, display)
-                        }
-                        ChartSource(series, display.range)
-                    }
+                HorizontalDivider()
+                SectionTitle(R.string.feature_chart)
+                ChartRangePicker(display)
+                ChartStatus(result, retryChart)
+                val series = result.value
+                if (series != null && series.candles.isNotEmpty()) {
+                    PriceChart(series, pro, dark, display, Modifier.fillMaxWidth().height(220.dp))
+                } else if (series != null) {
+                    ChartSource(series, display.range)
+                } else Spacer(Modifier.height(80.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (onOpenFullChart != null) ChartControl(R.string.feature_full_chart, "open_full_chart", onOpenFullChart,
+                        icon = R.drawable.ic_clarity_chart)
+                    if (onOpenDepth != null) ChartControl(R.string.feature_market_depth, "open_market_depth", onOpenDepth,
+                        icon = R.drawable.ic_clarity_order_book)
                 }
-                if (instrument.kind == InstrumentKind.STOCK) {
-                    if (id == claritySberId && state.profile?.demo == true) {
-                        QuoteMetric(Modifier, stringResource(R.string.clarity_screen_dividend), stringResource(R.string.clarity_screen_dividend_demo))
-                        Text(stringResource(R.string.clarity_screen_dividend_demo_source), style = MaterialTheme.typography.bodySmall)
-                    } else {
-                        QuoteMetric(Modifier, stringResource(R.string.clarity_screen_dividend), stringResource(R.string.clarity_screen_dividend_unavailable))
-                    }
+                if (series != null && series.candles.isNotEmpty()) {
+                    ChartSource(series, display.range)
+                    ChartReadout(series.candles[display.selectedIndex(series.candles)], series.currency, pro)
                 }
                 HorizontalDivider()
                 SectionTitle(if (instrument.kind == InstrumentKind.STOCK) R.string.clarity_screen_news_issuer
@@ -280,17 +284,34 @@ internal fun InstrumentScreen(
         if (state.instruments[id]?.value != null) {
             Surface(color = MaterialTheme.colorScheme.surface) {
                 Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-                    ClarityActions(
-                        primary = R.string.feature_buy, primaryTag = "trade_buy", onPrimary = { trade(TradeSide.BUY) },
-                        secondary = R.string.feature_sell, secondaryTag = "trade_sell", onSecondary = { trade(TradeSide.SELL) },
-                        enabled = state.capabilities?.portfolioWrites != false && !state.busy,
-                    )
+                    TradeActions(state.capabilities?.portfolioWrites != false && !state.busy, trade)
                     if (state.capabilities?.portfolioWrites == false) {
                         Text(stringResource(R.string.feature_trades_unavailable), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TradeActions(enabled: Boolean, trade: (TradeSide) -> Unit) {
+    val buy = moveColor("1")
+    val sell = moveColor("-1")
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val actions: @Composable (Modifier) -> Unit = { modifier ->
+            Button(onClick = { trade(TradeSide.BUY) }, enabled = enabled, shape = MaterialTheme.shapes.small,
+                colors = ButtonDefaults.buttonColors(containerColor = buy,
+                    contentColor = if (LocalClarityDark.current) Color.Black else Color.White),
+                modifier = modifier.heightIn(min = 48.dp).testTag("trade_buy")) { Text(stringResource(R.string.feature_buy)) }
+            OutlinedButton(onClick = { trade(TradeSide.SELL) }, enabled = enabled, shape = MaterialTheme.shapes.small,
+                border = BorderStroke(1.dp, if (enabled) sell else MaterialTheme.colorScheme.outlineVariant),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = sell),
+                modifier = modifier.heightIn(min = 48.dp).testTag("trade_sell")) { Text(stringResource(R.string.feature_sell)) }
+        }
+        if (maxWidth < 270.dp || LocalDensity.current.fontScale > 1.5f) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { actions(Modifier.fillMaxWidth()) }
+        } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { actions(Modifier.weight(1f)) }
     }
 }
 
@@ -308,15 +329,16 @@ private fun QuoteHeader(quote: Quote, kind: InstrumentKind) {
             stringResource(if (kind == InstrumentKind.STOCK) R.string.clarity_screen_quote_share_price else R.string.clarity_screen_quote_unit_price),
             style = MaterialTheme.typography.labelLarge,
         )
-        Text(moneyText(price), Modifier.testTag("quote_price"), style = MaterialTheme.typography.displaySmall)
+        Text(moneyText(price), Modifier.testTag("quote_price"), style = MaterialTheme.typography.displaySmall.clarityNumbers())
         val change = quote.changePercent
         val label = when (quote.changePeriod) {
-            ChangePeriod.ROLLING_24H -> R.string.feature_change_24h
-            ChangePeriod.PREVIOUS_CLOSE -> R.string.feature_change_close
+            ChangePeriod.ROLLING_24H -> R.string.market_period_24h
+            ChangePeriod.PREVIOUS_CLOSE -> R.string.market_period_previous_close
             null -> null
         }
         if (label != null && change != null) {
-            Text(stringResource(label, signed(change, decimalText(change, 2))), color = moveColor(change))
+            PriceMove(change, stringResource(R.string.clarity_screen_percent, signed(change, decimalText(change, 2))) +
+                " · " + stringResource(label))
         }
         quote.previousClose?.let {
             Text(stringResource(R.string.feature_previous_close, moneyText(it)), style = MaterialTheme.typography.bodySmall)
@@ -381,33 +403,29 @@ internal fun FullChartScreen(id: String, state: FeatureState, model: FeatureView
     val pro = state.profile?.mode == ExperienceMode.PRO
     val retryChart = WatchChart(model, chart, state.profile?.id)
     val symbol = state.instruments[id]?.value?.instrument?.symbol ?: id.substringAfterLast(':')
-    BoxWithConstraints(Modifier.fillMaxSize().testTag("full_chart_screen")) {
-        val detailsHeight = maxHeight * .40f
-        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = back, modifier = Modifier.testTag("navigate_back")) {
-                    Text(stringResource(R.string.feature_back))
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val chartHeight = (maxHeight * .48f).coerceIn(220.dp, 440.dp)
+        FeatureColumn(R.string.feature_full_chart, "full_chart_screen", back, compactHeader = true) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(symbol, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold)
+                state.instruments[id]?.value?.quote?.value?.price?.let {
+                    Text(moneyText(it), style = MaterialTheme.typography.titleLarge.clarityNumbers())
                 }
-                Text(stringResource(R.string.feature_full_chart_title, symbol), Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.titleLarge)
             }
             ChartRangePicker(display)
-            val series = result.value
-            if (series == null || series.candles.isEmpty()) {
-                ChartStatus(result, retryChart)
-                series?.let { ChartSource(it, display.range) }
-            } else {
-                PriceChart(series, pro, dark, display, Modifier.fillMaxWidth().weight(1f))
-                Column(Modifier.fillMaxWidth().heightIn(max = detailsHeight).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChartStatus(result, retryChart)
-                    ChartSource(series, display.range)
-                    ChartReadout(series.candles[display.selectedIndex(series.candles)], series.currency, pro = false)
-                    ChartModePicker(pro, display)
+            ChartModePicker(pro, display)
+            ChartStatus(result, retryChart)
+            result.value?.let { series ->
+                if (series.candles.isNotEmpty()) {
+                    PriceChart(series, pro, dark, display, Modifier.fillMaxWidth().height(chartHeight))
+                    ChartDetails(series, pro, display)
                     ChartOverlays(series, pro, display)
-                    ChartDetails(series, pro, display, includeReadout = false)
                 }
+                ChartSource(series, display.range)
+                if (!pro && series.candles.isNotEmpty()) Text(stringResource(R.string.market_chart_gestures),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -446,9 +464,10 @@ private fun ChartModePicker(pro: Boolean, display: ChartDisplayState) {
 }
 
 @Composable
-private fun ChartControl(label: Int, tag: String, onClick: () -> Unit, selected: Boolean? = null, description: String? = null) {
+private fun ChartControl(label: Int, tag: String, onClick: () -> Unit, selected: Boolean? = null,
+    description: String? = null, icon: Int? = null) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(10.dp)
     val input = if (selected == null) Modifier.clickable(role = Role.Button, onClick = onClick)
         else Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick)
     Box(
@@ -456,14 +475,17 @@ private fun ChartControl(label: Int, tag: String, onClick: () -> Unit, selected:
             .semantics { if (description != null) contentDescription = description }
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .clip(shape)
-            .background(if (selected == true) colors.secondaryContainer else colors.surface)
+            .background(if (selected == true) colors.primaryContainer else colors.surface)
             .border(1.dp, if (selected == true) colors.primary else colors.outlineVariant, shape)
             .then(input)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(stringResource(label), style = MaterialTheme.typography.labelLarge,
-            color = if (selected == true) colors.onSecondaryContainer else colors.onSurface)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (icon != null) Icon(painterResource(icon), null, Modifier.size(18.dp), tint = colors.primary)
+            Text(stringResource(label), style = MaterialTheme.typography.labelLarge,
+                color = if (selected == true) colors.onPrimaryContainer else colors.onSurface)
+        }
     }
 }
 
@@ -535,10 +557,17 @@ private fun PriceChart(series: CandleSeries, pro: Boolean, dark: Boolean, displa
 }
 
 @Composable
-private fun ChartDetails(series: CandleSeries, pro: Boolean, display: ChartDisplayState, includeReadout: Boolean = true) {
+private fun ChartDetails(series: CandleSeries, pro: Boolean, display: ChartDisplayState) {
     val candles = series.candles
     val index = display.selectedIndex(candles)
-    if (includeReadout) ChartReadout(candles[index], series.currency, pro)
+    val previous = stringResource(R.string.market_previous_point)
+    val next = stringResource(R.string.market_next_point)
+    Column(Modifier.semantics {
+        customActions = buildList {
+            if (index > 0) add(CustomAccessibilityAction(previous) { display.select(candles, index - 1); true })
+            if (index < candles.lastIndex) add(CustomAccessibilityAction(next) { display.select(candles, index + 1); true })
+        }
+    }) { ChartReadout(candles[index], series.currency, pro) }
     if (pro && display.average && index >= 19) {
         val value = candles.subList(index - 19, index + 1).sumOf { it.close.toBigDecimal() }
             .divide(java.math.BigDecimal(20), 2, java.math.RoundingMode.HALF_UP)
@@ -552,16 +581,6 @@ private fun ChartDetails(series: CandleSeries, pro: Boolean, display: ChartDispl
         Text(stringResource(R.string.feature_chart_period_range,
             decimalText(bounds.first.toPlainString()), decimalText(bounds.second.toPlainString())),
             style = MaterialTheme.typography.bodySmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { display.select(candles, index - 1) }, enabled = index > 0,
-                modifier = Modifier.weight(1f).testTag("chart_previous")) {
-                Text(stringResource(R.string.feature_chart_previous))
-            }
-            TextButton(onClick = { display.select(candles, index + 1) }, enabled = index < candles.lastIndex,
-                modifier = Modifier.weight(1f).testTag("chart_next")) {
-                Text(stringResource(R.string.feature_chart_next))
-            }
-        }
     }
 }
 
