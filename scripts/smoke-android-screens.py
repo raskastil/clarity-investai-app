@@ -56,13 +56,25 @@ class AndroidScreen:
                 time.sleep(0.3)
                 continue
             nodes = self.matches(layout, label)
-            node = next((item for item in nodes if not enabled or item.get("enabled") == "true"), None)
+            node = next((item for item in nodes if not enabled or self.tappable(item, layout)), None)
             if node is not None:
                 return node
             if scroll is not None and attempt > 0:
                 self.scroll(layout, down=scroll)
             time.sleep(0.3)
         raise AssertionError(f"Clarity element unavailable: {label}")
+
+    @staticmethod
+    def tappable(node, layout):
+        if node.get("enabled") != "true":
+            return False
+        _, top, _, bottom = map(int, re.findall(r"\d+", node.get("bounds", "")))
+        app = next(item for item in layout.iter("node") if item.get("package") == APP_ID)
+        _, screen_top, _, screen_bottom = map(int, re.findall(r"\d+", app.get("bounds", "")))
+        # A clipped row at the system gesture edge is visible to UI Automator.
+        center = (top + bottom) // 2
+        inset = (screen_bottom - screen_top) // 50
+        return bottom - top >= inset and screen_top + inset <= center <= screen_bottom - inset
 
     def tap(self, label, *, scroll=None):
         x, y = self.center(self.find(label, scroll=scroll, enabled=True))

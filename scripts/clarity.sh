@@ -30,7 +30,7 @@ case "$command_name" in
 esac
 cd -- "$repo_dir" || fail 'Каталог проекта недоступен.'
 [[ -f compose.yaml && -f scripts/smoke-demo.py ]] || fail 'Не найден проект Clarity.'
-api_url=${CLARITY_API_URL:-http://127.0.0.1:${CLARITY_API_PORT:-18080}}
+api_url=${CLARITY_API_URL:-http://${CLARITY_API_BIND:-127.0.0.1}:${CLARITY_API_PORT:-18080}}
 api_url=${api_url%/}
 ready() {
   command -v curl >/dev/null || fail 'Требуется curl.'

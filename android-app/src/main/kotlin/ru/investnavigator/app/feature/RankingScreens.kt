@@ -122,7 +122,8 @@ internal fun RankingScreen(state: FeatureState, model: FeatureViewModel, back: (
                     }
                     ranking.rows.forEach { row ->
                         val modifier = if (row.viewer) Modifier.bringIntoViewRequester(viewer).testTag("ranking_viewer") else Modifier
-                        RankingTableRow(row, stacked, modifier)
+                        val alias = if (row.viewer && !ranking.demo) stringResource(R.string.clarity_player_you, row.alias) else row.alias
+                        RankingTableRow(row, alias, stacked, modifier)
                     }
                 }
             }
@@ -132,8 +133,7 @@ internal fun RankingScreen(state: FeatureState, model: FeatureViewModel, back: (
 }
 
 @Composable
-private fun RankingTableRow(row: RankingRow, stacked: Boolean, modifier: Modifier) {
-    val alias = if (row.viewer) stringResource(R.string.clarity_player_you, row.alias) else row.alias
+private fun RankingTableRow(row: RankingRow, alias: String, stacked: Boolean, modifier: Modifier) {
     val change = movement(row.returnPercent, decimalText(row.returnPercent, 2) + " %")
     val colors = MaterialTheme.colorScheme
     Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small,
