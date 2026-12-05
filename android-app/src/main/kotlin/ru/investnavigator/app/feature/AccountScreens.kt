@@ -79,6 +79,8 @@ internal fun AuthScreen(state: FeatureState, model: FeatureViewModel) {
                 }
                 FeatureButton(R.string.feature_demo_enter, "enter_demo",
                     !state.busy && state.capabilities?.demo != false, model::demo)
+                TextButton(onClick = model::deviceDemo, enabled = !state.busy,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("enter_device_demo")) { Text("Демо без сети") }
                 FeatureButton(R.string.feature_login, "sign_in",
                     !state.busy && state.capabilities?.accounts != false) { open(AuthPage.LOGIN) }
                 if (state.capabilities?.accounts == false) {

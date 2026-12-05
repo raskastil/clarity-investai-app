@@ -34,6 +34,7 @@ internal interface FeatureRepository : PortfolioSession {
     suspend fun capabilities(): Capabilities
     suspend fun restore(): Pair<Credentials, Profile>?
     suspend fun demo(mode: ExperienceMode = ExperienceMode.BEGINNER): Pair<Credentials, Profile>
+    suspend fun deviceDemo(mode: ExperienceMode): Pair<Credentials, Profile> = demo(mode)
     suspend fun login(email: String, password: String): Pair<Credentials, Profile>
     suspend fun register(email: String, password: String, details: RegistrationDetails)
     suspend fun verify(code: String)

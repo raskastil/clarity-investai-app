@@ -99,7 +99,13 @@ private class FeatureFactory(private val context: Context, private val baseUrl: 
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         require(modelClass == FeatureViewModel::class.java)
         val vault = KeystoreFeatureVault(context)
-        return FeatureViewModel(RetrofitFeatureRepository(baseUrl, vault), DataStoreFeatureSettings(context), vault) as T
+        val clock = java.time.Clock.systemUTC()
+        val feed = DeviceFeed(clock) {
+            context.assets.open("demo/candles.csv").bufferedReader().use { it.readLines() }
+        }
+        val local = DeviceDemoSession(AndroidDemoStorage(context), feed, clock)
+        val repository = OfflineAwareRepository(RetrofitFeatureRepository(baseUrl, vault), local, vault)
+        return FeatureViewModel(repository, DataStoreFeatureSettings(context), vault) as T
     }
 }
 

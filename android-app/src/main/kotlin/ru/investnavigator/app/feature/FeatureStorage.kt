@@ -139,6 +139,7 @@ internal fun PendingMessage.toStored() = StoredPendingMessage(conversationId, re
 internal interface FeatureVault {
     suspend fun active(): Credentials?
     suspend fun demo(): Credentials?
+    suspend fun deviceDemo(): Credentials? = null
     suspend fun activate(credentials: Credentials)
     suspend fun signOut(credentials: Credentials)
     suspend fun pendingMessage(owner: UUID): PendingMessage?
@@ -156,14 +157,21 @@ internal class KeystoreFeatureVault(context: Context) : FeatureVault {
         when (storage.getString("active", null)) {
             "demo" -> read("demo", Credentials::class.java)
             "account" -> read("account", Credentials::class.java)
+            "device" -> read("device", Credentials::class.java)
             else -> null
         }
     }
 
     override suspend fun demo() = access { read("demo", Credentials::class.java) }
 
+    override suspend fun deviceDemo() = access { read("device", Credentials::class.java) }
+
     override suspend fun activate(credentials: Credentials) = access {
-        val slot = if (credentials.demo) "demo" else "account"
+        val slot = when {
+            credentials.deviceDemo -> "device"
+            credentials.demo -> "demo"
+            else -> "account"
+        }
         check(storage.edit()
             .putString(slot, encrypt(slot, gson.toJson(credentials)))
             .putString("active", slot)

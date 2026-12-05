@@ -174,12 +174,13 @@ internal class FeatureViewModel(
         }
     }
 
-    fun demo() = action { openDemo(mutable.value.setup) }
+    fun demo() = action { openDemo(mutable.value.setup, onDevice = false) }
+    fun deviceDemo() = action { openDemo(mutable.value.setup, onDevice = true) }
 
     fun skipSetup(draft: SetupDraft) = action {
         val existing = mutable.value.profile ?: vault.active()?.let { repo.restore()?.second }
         if (existing == null) {
-            openDemo(draft.copy(stage = SetupStage.ACCESS))
+            openDemo(draft.copy(stage = SetupStage.ACCESS), onDevice = true)
         } else {
             if (mutable.value.profile == null) open(existing)
             val completed = repo.onboard(existing.mode, existing.experience, existing.onboardingCompletedAt)
@@ -192,10 +193,10 @@ internal class FeatureViewModel(
         }
     }
 
-    private suspend fun openDemo(draft: SetupDraft) {
-        val existing = vault.demo()?.owner
-        val profile = repo.demo(draft.mode).second
-        if (profile.id != existing) settings.setupChoices(profile.id, draft)
+    private suspend fun openDemo(draft: SetupDraft, onDevice: Boolean) {
+        val existing = (if (onDevice) vault.deviceDemo() else vault.demo())?.owner
+        val profile = (if (onDevice) repo.deviceDemo(draft.mode) else repo.demo(draft.mode)).second
+        if (profile.id != existing && profile.onboardingCompletedAt == null) settings.setupChoices(profile.id, draft)
         open(profile)
         if (mutable.value.needsSetup) completeSetup(draft) else clearSetupDraft()
     }

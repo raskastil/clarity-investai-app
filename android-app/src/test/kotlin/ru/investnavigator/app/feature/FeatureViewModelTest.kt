@@ -153,6 +153,7 @@ class FeatureViewModelTest {
         repo.active = null
         val first = model()
         first.skipSetup(SetupDraft())
+        assertEquals(1, repo.deviceDemoEntries)
         assertEquals(demo.id, first.state.value.profile?.id)
         assertEquals(ExperienceMode.BEGINNER, first.state.value.profile?.mode)
         assertEquals("RUB", first.state.value.profile?.baseCurrency)
@@ -282,6 +283,7 @@ class FeatureViewModelTest {
         val holdings = mutableListOf<Position>()
         var riskProfile: RiskProfile? = null
         var nextRisk = RiskProfile(RiskProfile.Level.CONSERVATIVE)
+        var deviceDemoEntries = 0
         var demoResets = 0
         var demoProfile = demo
         var active: Profile? = demo
@@ -291,6 +293,12 @@ class FeatureViewModelTest {
             active = demoProfile
             return Credentials(demo.id, true, "demo") to demoProfile
         }
+        override suspend fun deviceDemo(mode: ExperienceMode): Pair<Credentials, Profile> {
+            deviceDemoEntries++
+            active = demoProfile
+            return Credentials(demo.id, true, "device-demo") to demoProfile
+        }
+
         override suspend fun login(email: String, password: String): Pair<Credentials, Profile> {
             active = account
             return Credentials(account.id, false, "account") to account
@@ -327,6 +335,9 @@ class FeatureViewModelTest {
         }
         override suspend fun risk() = riskProfile ?: throw FeatureFailure(404)
         override suspend fun resetDemo() { demoResets++ }
+        override suspend fun ranking() = MonthlyRanking("2026-11", true,
+            MonthlyResult(0, "0.00", "0.00", null, null), emptyList(), null)
+
         override suspend fun overview(): Overview {
             val zero = Money("0", "RUB")
             return Overview(zero, zero, zero, "0", zero, emptyList(), DataSource(SourceKind.SYNTHETIC, "test", at))

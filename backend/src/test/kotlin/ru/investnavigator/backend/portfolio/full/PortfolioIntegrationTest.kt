@@ -50,6 +50,26 @@ class PortfolioIntegrationTest {
     }
 
     @Test
+    fun monthlyWindowUsesMoscowMidnightAndCarriesEarlierPurchasesIntoCostBasis() = AccountsTestServer().use { app ->
+        val email = "calendar@example.test"
+        val bearer = app.verifiedAccount(email).get("accessToken").asString
+        assertEquals(201, app.record(bearer, trade("BUY", "10", "100", "0", date = "2026-10-01")).status)
+        fun sell(at: String) = trade("SELL", "1", "120", "0", date = "2026-10-31")
+            .replace("2026-10-31T12:00:00Z", at)
+        assertEquals(201, app.record(bearer, sell("2026-10-31T20:59:59Z")).status)
+        assertEquals(201, app.record(bearer, sell("2026-10-31T21:00:00Z")).status)
+        val result = app.request("me/monthly-ranking", bearer = bearer).json.getAsJsonObject("viewer")
+        assertEquals(1, result.get("sales").asInt)
+        assertEquals("20.00", result.get("returnPercent").asString)
+        app.clock.advance(java.time.Duration.ofDays(30))
+        val renewed = app.login(email).json.get("accessToken").asString
+        val december = app.request("me/monthly-ranking", bearer = renewed).json
+        assertEquals("2026-12", december.get("month").asString)
+        assertEquals(0, december.getAsJsonObject("viewer").get("sales").asInt)
+        assertFalse(december.getAsJsonObject("viewer").has("rank"))
+    }
+
+    @Test
     fun weightedAverageBuyFeesNetSellFeesAndPartialQuoteCoverage() = AccountsTestServer().use { app ->
         val bearer = app.account()
         assertEquals(201, app.record(bearer, trade("BUY", "10", "100", "10", date = "2026-11-01")).status)
