@@ -209,6 +209,8 @@ internal data class ChatMessage(
     val warnings: List<String>? = null,
     val answerText: String? = null,
     val questions: List<String>? = null,
+    val providerMode: String? = null,
+    val providerStatus: String? = null,
 ) {
     enum class Role { USER, ASSISTANT }
 }

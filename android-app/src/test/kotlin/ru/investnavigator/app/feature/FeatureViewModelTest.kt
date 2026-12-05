@@ -149,6 +149,32 @@ class FeatureViewModelTest {
     }
 
     @Test
+    fun skipFromFirstStepOpensAndRestoresLiteDemoWithoutAnExperienceOrRisk() = runBlocking {
+        repo.active = null
+        val first = model()
+        first.skipSetup(SetupDraft())
+        assertEquals(demo.id, first.state.value.profile?.id)
+        assertEquals(ExperienceMode.BEGINNER, first.state.value.profile?.mode)
+        assertEquals("RUB", first.state.value.profile?.baseCurrency)
+        assertTrue(repo.assessments.isEmpty())
+        assertFalse(model().state.value.needsSetup)
+    }
+
+    @Test
+    fun skipForSignedInOwnerKeepsExistingModeCurrencyAndInterests() {
+        repo.active = account.copy(onboardingCompletedAt = null, markets = setOf("MOEX"))
+        val first = model()
+        first.skipSetup(SetupDraft())
+        val owner = checkNotNull(first.state.value.profile)
+        assertEquals(account.id, owner.id)
+        assertEquals(account.mode, owner.mode)
+        assertEquals(account.baseCurrency, owner.baseCurrency)
+        assertEquals(setOf("MOEX"), owner.markets)
+        assertTrue(repo.profileEdits.isEmpty())
+        assertFalse(first.state.value.needsSetup)
+    }
+
+    @Test
     fun skippedRiskSendsNoAssessmentWhileExistingDemoKeepsItsMode() {
         repo.active = null
         repo.demoProfile = demo.copy(mode = ExperienceMode.PRO)

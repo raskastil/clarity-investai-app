@@ -178,6 +178,7 @@ internal fun FeatureField(
     enabled: Boolean = true, error: Int? = null, multiline: Boolean = false,
 ) {
     OutlinedTextField(
+        shape = MaterialTheme.shapes.medium,
         value = value,
         onValueChange = change,
         label = { Text(stringResource(label)) },
@@ -195,7 +196,7 @@ internal fun FeatureField(
 
 @Composable
 internal fun FeatureButton(label: Int, tag: String, enabled: Boolean = true, click: () -> Unit) {
-    Button(onClick = click, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)) {
+    Button(onClick = click, enabled = enabled, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)) {
         Text(stringResource(label))
     }
 }

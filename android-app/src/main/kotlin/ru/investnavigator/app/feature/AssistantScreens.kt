@@ -12,7 +12,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -69,7 +69,7 @@ private fun ContextTitle(context: ChatContext?): String =
 @Composable
 internal fun ConversationScreen(
     id: UUID, state: FeatureState, model: FeatureViewModel, back: () -> Unit,
-    instrument: (String) -> Unit, returnToInstrument: (() -> Unit)? = null,
+    instrument: (String) -> Unit, askOnEntry: Boolean = false,
     chartRange: ChartRange? = null, sessionDate: LocalDate? = null, portfolio: () -> Unit,
 ) {
     LaunchedEffect(id) {
@@ -82,9 +82,11 @@ internal fun ConversationScreen(
     val target = context?.instrumentId
     val result = state.messages[id] ?: ResultState()
     val history = result.value.orEmpty()
-    val initialQuestion = when (target) {
-        claritySberId -> stringResource(R.string.clarity_screen_sber_question)
-        else -> null
+    val initialQuestion = when {
+        !askOnEntry || context == null -> null
+        target == claritySberId -> stringResource(R.string.clarity_screen_sber_question)
+        target != null -> stringResource(R.string.clarity_question_instrument, target.substringAfterLast(':'))
+        else -> stringResource(R.string.clarity_question_concentration)
     }
     val hasEmptyHistory = result.value?.isEmpty() == true
     var initialAttempted by rememberSaveable(id.toString()) { mutableStateOf(false) }
@@ -102,9 +104,9 @@ internal fun ConversationScreen(
     val canAutoSend = initialQuestion != null && hasEmptyHistory &&
         !result.loading && result.error == null && state.pendingMessage == null && !state.busy
     LaunchedEffect(id, canAutoSend) {
-        if (canAutoSend && initialQuestion != null && !initialAttempted) {
+        if (canAutoSend && !initialAttempted) {
             initialAttempted = true
-            send(initialQuestion, initial = true)
+            send(checkNotNull(initialQuestion), initial = true)
         }
     }
 
@@ -128,29 +130,16 @@ internal fun ConversationScreen(
     } else emptyList()
 
     Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-        FeatureColumn(R.string.feature_assistant, "conversation_screen", back, Modifier.weight(1f)) {
+        FeatureColumn(R.string.feature_assistant_tab, "conversation_screen", back, Modifier.weight(1f)) {
             if (target != null) {
-                val symbol = target.substringAfterLast(':')
-                val venue = target.substringBefore(':')
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(
-                        Modifier.testTag("chat_context"),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ) {
-                        Text(
-                            stringResource(R.string.clarity_screen_chat_context, symbol, venue),
-                            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                    TextButton(
-                        onClick = returnToInstrument ?: { instrument(target) },
-                        modifier = Modifier.testTag("chat_back_instrument").weight(1f),
-                    ) {
-                        Text(stringResource(R.string.clarity_screen_back_to_symbol, symbol), textAlign = TextAlign.End)
-                    }
+                val item = state.instruments[target]?.value?.instrument
+                val symbol = item?.symbol ?: target.substringAfterLast(':')
+                val venue = item?.marketId ?: target.substringBefore(':')
+                Surface(Modifier.testTag("chat_context"), shape = MaterialTheme.shapes.extraSmall,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
+                    Text(stringResource(R.string.clarity_screen_chat_context, symbol, venue),
+                        Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
                 }
             } else {
                 Text(ContextTitle(context), style = MaterialTheme.typography.titleLarge)
@@ -198,55 +187,40 @@ internal fun ConversationScreen(
             ) {
                 ErrorLine(state.error)
                 if (!state.busy && (pending != null || retryInitial)) {
-                    Text(stringResource(R.string.feature_pending_message), style = MaterialTheme.typography.bodySmall)
                     FeatureButton(R.string.feature_retry, "chat_retry") {
-                        focus.clearFocus()
                         val text = pending?.request?.text ?: initialQuestion.orEmpty()
                         if (text.isNotBlank()) send(text, initial = retryInitial)
                     }
-                } else {
-                    if (blockedByOther) Text(
-                        stringResource(R.string.feature_pending_elsewhere),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OutlinedTextField(
-                            value = draft,
-                            onValueChange = { draft = it.take(600) },
-                            modifier = Modifier.weight(1f).testTag("chat_message"),
-                            enabled = canCompose,
-                            shape = RoundedCornerShape(16.dp),
-                            label = { Text(stringResource(R.string.feature_message)) },
-                            minLines = 1,
-                            maxLines = 3,
-                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                        )
-                        FilledIconButton(
-                            onClick = {
-                                focus.clearFocus()
-                                send(draft)
-                            },
-                            enabled = canCompose && draft.isNotBlank(),
-                            modifier = Modifier.size(48.dp).testTag("chat_send"),
-                        ) {
-                            val description = stringResource(R.string.feature_send)
-                            Text("↑", Modifier.clearAndSetSemantics { contentDescription = description },
-                                style = MaterialTheme.typography.titleLarge)
-                        }
-                    }
                 }
+                if (blockedByOther) Text(stringResource(R.string.feature_pending_elsewhere), style = MaterialTheme.typography.bodySmall)
+                ChatComposer(draft, { draft = it.take(600) }, canCompose, state.busy && pending != null) { send(draft) }
                 Text(
                     stringResource(R.string.clarity_screen_chat_disclosure),
-                    Modifier.testTag("chat_disclosure"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Modifier.fillMaxWidth().testTag("chat_disclosure"), textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
     }
+}
+
+@Composable
+private fun ChatComposer(value: String, edit: (String) -> Unit, enabled: Boolean, sending: Boolean, send: () -> Unit) {
+    OutlinedTextField(
+        value = value, onValueChange = edit,
+        modifier = Modifier.fillMaxWidth().testTag("chat_message"),
+        shape = RoundedCornerShape(16.dp),
+        placeholder = { Text(stringResource(R.string.feature_message)) },
+        minLines = 1, maxLines = 3,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        trailingIcon = {
+            IconButton(onClick = send, enabled = enabled && value.isNotBlank(), modifier = Modifier.size(48.dp).testTag("chat_send")) {
+                if (sending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                else Icon(painterResource(R.drawable.ic_clarity_send), stringResource(R.string.feature_send),
+                    tint = if (enabled && value.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+            }
+        },
+    )
 }
 
 @Composable
@@ -271,6 +245,14 @@ private fun MessageCard(
         Text(stringResource(if (message.role == ChatMessage.Role.USER) R.string.feature_chat_user else R.string.feature_assistant),
             style = MaterialTheme.typography.labelLarge)
         Text(message.answerText ?: message.text, Modifier.testTag("message_${message.id}"))
+        message.providerMode?.let { mode ->
+            val label = when {
+                message.providerStatus in setOf("FALLBACK", "MISCONFIGURED") -> R.string.clarity_model_fallback
+                mode == "DETERMINISTIC" -> R.string.clarity_builtin_answer
+                else -> R.string.clarity_model_answer
+            }
+            Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
+        }
         message.warnings.orEmpty().forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
         message.source?.let { SourceLine(it) }
         val evidence = message.evidence.orEmpty()

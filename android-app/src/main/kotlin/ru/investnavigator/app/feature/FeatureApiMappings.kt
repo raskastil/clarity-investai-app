@@ -241,4 +241,6 @@ internal fun ApiChatMessage.toPresentation() = ChatMessage(
     warnings = warnings,
     answerText = answerText,
     questions = questions,
+    providerMode = providerMode?.name,
+    providerStatus = providerStatus?.name,
 )

@@ -174,9 +174,26 @@ internal class FeatureViewModel(
         }
     }
 
-    fun demo() = action {
+    fun demo() = action { openDemo(mutable.value.setup) }
+
+    fun skipSetup(draft: SetupDraft) = action {
+        val existing = mutable.value.profile ?: vault.active()?.let { repo.restore()?.second }
+        if (existing == null) {
+            openDemo(draft.copy(stage = SetupStage.ACCESS))
+        } else {
+            if (mutable.value.profile == null) open(existing)
+            val completed = repo.onboard(existing.mode, existing.experience, existing.onboardingCompletedAt)
+            settings.finishOnboarding(existing.id)
+            clearSetupDraft()
+            mutable.update { it.copy(
+                profile = existing.copy(onboardingCompletedAt = completed.completedAt),
+                settings = it.settings.copy(onboardingDone = true, setupInProgress = false),
+            ) }
+        }
+    }
+
+    private suspend fun openDemo(draft: SetupDraft) {
         val existing = vault.demo()?.owner
-        val draft = mutable.value.setup
         val profile = repo.demo(draft.mode).second
         if (profile.id != existing) settings.setupChoices(profile.id, draft)
         open(profile)
@@ -267,16 +284,27 @@ internal class FeatureViewModel(
         done()
     }
 
-    fun saveSetupRetake(draft: SetupRetake, done: () -> Unit) = action {
+    fun saveSetupRetake(
+        draft: SetupRetake, currency: String? = null, interests: Set<String>? = null, done: () -> Unit,
+    ) = action {
         val before = mutable.value
         val owner = before.profile ?: return@action
         val current = before.setupRetake()
         if (draft.risk != null && draft.risk != current.risk) {
             applySelectedRisk(owner.id, draft.risk)
         }
-        if (draft.theme != current.theme) {
-            val profile = repo.updateProfile(ProfilePreferences(theme = draft.theme))
-            mutable.update { it.copy(profile = profile) }
+        val selectedCurrency = currency?.takeUnless { it == owner.baseCurrency }
+        val selectedMarkets = interests?.takeUnless { it == before.settings.interests }
+        val theme = draft.theme.takeUnless { it == current.theme }
+        if (theme != null || selectedCurrency != null || selectedMarkets != null) {
+            val profile = repo.updateProfile(ProfilePreferences(
+                theme = theme, baseCurrency = selectedCurrency, markets = selectedMarkets,
+            ))
+            if (selectedMarkets != null) settings.interests(owner.id, selectedMarkets)
+            mutable.update { it.copy(profile = profile, settings = it.settings.copy(
+                interests = selectedMarkets ?: it.settings.interests,
+            )) }
+            if (selectedCurrency != null) portfolio(true)
         }
         if (draft.mode != current.mode || draft.experience != current.experience) {
             val updated = repo.onboard(draft.mode, draft.experience, owner.onboardingCompletedAt)
