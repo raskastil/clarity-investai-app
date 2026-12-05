@@ -166,8 +166,14 @@ class AssistantService(
             if (demo) add("DEMO · Учебный пример.")
             addAll(draft.warnings)
             question.warning?.let(::add)
-            if (providerStatus in setOf(AssistantProviderStatus.FALLBACK, AssistantProviderStatus.MISCONFIGURED)) {
-                add("Использовано встроенное объяснение.")
+            when (providerStatus) {
+                AssistantProviderStatus.FALLBACK, AssistantProviderStatus.MISCONFIGURED ->
+                    add("Модель недоступна. Показано встроенное объяснение по данным приложения.")
+                AssistantProviderStatus.NOT_ENTITLED, AssistantProviderStatus.DISABLED ->
+                    add("Встроенное объяснение по данным приложения.")
+                AssistantProviderStatus.OPT_IN_REQUIRED ->
+                    add("Для портфеля используется встроенное объяснение. Передача агрегатов модели отключена.")
+                else -> Unit
             }
         }
         return AssistantMessage(

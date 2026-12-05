@@ -80,7 +80,7 @@
     <string name="clarity_screen_evidence_session">Завершённая торговая сессия</string>
     <string name="clarity_screen_back_to_symbol">Назад к %1$s</string>
     <string name="clarity_screen_chat_waiting">Готовим ответ</string>
-    <string name="clarity_screen_chat_disclosure">ИИ может ошибаться. Проверяйте данные перед принятием решений.</string>
+    <string name="clarity_screen_chat_disclosure">ИИ может ошибаться. Проверяйте данные перед принятием решения.</string>
     <string name="clarity_screen_chat_followup_move">С чем сравнивается дневное изменение цены?</string>
     <string name="clarity_screen_chat_followup_range">Какой диапазон цен показывает график?</string>
     <string name="clarity_screen_chat_followup_dividends">Что означают дивиденды для владельца акции?</string>

@@ -45,6 +45,7 @@ internal data class FeatureState(
     val catalog: ResultState<Catalog> = ResultState(),
     val ledger: ResultState<List<Transaction>> = ResultState(),
     val risk: ResultState<RiskProfile> = ResultState(),
+    val ranking: ResultState<MonthlyRanking> = ResultState(),
     val instruments: Map<String, ResultState<InstrumentData>> = emptyMap(),
     val charts: Map<ChartKey, ResultState<CandleSeries>> = emptyMap(),
     val marketDepth: Map<String, ResultState<MarketDepth>> = emptyMap(),
@@ -173,11 +174,29 @@ internal class FeatureViewModel(
         }
     }
 
-    fun demo() = action {
-        val existing = vault.demo()?.owner
-        val draft = mutable.value.setup
-        val profile = repo.demo(draft.mode).second
-        if (profile.id != existing) settings.setupChoices(profile.id, draft)
+    fun demo() = action { openDemo(mutable.value.setup, onDevice = false) }
+    fun deviceDemo() = action { openDemo(mutable.value.setup, onDevice = true) }
+
+    fun skipSetup(draft: SetupDraft) = action {
+        val existing = mutable.value.profile ?: vault.active()?.let { repo.restore()?.second }
+        if (existing == null) {
+            openDemo(draft.copy(stage = SetupStage.ACCESS), onDevice = true)
+        } else {
+            if (mutable.value.profile == null) open(existing)
+            val completed = repo.onboard(existing.mode, existing.experience, existing.onboardingCompletedAt)
+            settings.finishOnboarding(existing.id)
+            clearSetupDraft()
+            mutable.update { it.copy(
+                profile = existing.copy(onboardingCompletedAt = completed.completedAt),
+                settings = it.settings.copy(onboardingDone = true, setupInProgress = false),
+            ) }
+        }
+    }
+
+    private suspend fun openDemo(draft: SetupDraft, onDevice: Boolean) {
+        val existing = (if (onDevice) vault.deviceDemo() else vault.demo())?.owner
+        val profile = (if (onDevice) repo.deviceDemo(draft.mode) else repo.demo(draft.mode)).second
+        if (profile.id != existing && profile.onboardingCompletedAt == null) settings.setupChoices(profile.id, draft)
         open(profile)
         if (mutable.value.needsSetup) completeSetup(draft) else clearSetupDraft()
     }
@@ -266,16 +285,27 @@ internal class FeatureViewModel(
         done()
     }
 
-    fun saveSetupRetake(draft: SetupRetake, done: () -> Unit) = action {
+    fun saveSetupRetake(
+        draft: SetupRetake, currency: String? = null, interests: Set<String>? = null, done: () -> Unit,
+    ) = action {
         val before = mutable.value
         val owner = before.profile ?: return@action
         val current = before.setupRetake()
         if (draft.risk != null && draft.risk != current.risk) {
             applySelectedRisk(owner.id, draft.risk)
         }
-        if (draft.theme != current.theme) {
-            val profile = repo.updateProfile(ProfilePreferences(theme = draft.theme))
-            mutable.update { it.copy(profile = profile) }
+        val selectedCurrency = currency?.takeUnless { it == owner.baseCurrency }
+        val selectedMarkets = interests?.takeUnless { it == before.settings.interests }
+        val theme = draft.theme.takeUnless { it == current.theme }
+        if (theme != null || selectedCurrency != null || selectedMarkets != null) {
+            val profile = repo.updateProfile(ProfilePreferences(
+                theme = theme, baseCurrency = selectedCurrency, markets = selectedMarkets,
+            ))
+            if (selectedMarkets != null) settings.interests(owner.id, selectedMarkets)
+            mutable.update { it.copy(profile = profile, settings = it.settings.copy(
+                interests = selectedMarkets ?: it.settings.interests,
+            )) }
+            if (selectedCurrency != null) portfolio(true)
         }
         if (draft.mode != current.mode || draft.experience != current.experience) {
             val updated = repo.onboard(draft.mode, draft.experience, owner.onboardingCompletedAt)
@@ -431,6 +461,15 @@ internal class FeatureViewModel(
     fun ledger(force: Boolean = false) = load("ledger", force, FeatureState::ledger,
         { s, result -> s.copy(ledger = result) }, repo::transactions)
 
+    fun ranking(force: Boolean = false) = load("ranking", force, FeatureState::ranking,
+        { s, result -> s.copy(ranking = result) }, repo::ranking)
+
+    fun rankingParticipation(alias: String?) = action {
+        val updated = repo.rankingParticipation(alias)
+        loads.remove("ranking")?.cancel()
+        mutable.update { it.copy(ranking = ResultState(value = updated)) }
+    }
+
     fun risk(force: Boolean = false) = load("risk", force, FeatureState::risk,
         { s, result -> s.copy(risk = result) }) {
         try {
@@ -559,6 +598,7 @@ internal class FeatureViewModel(
         mutable.update { it.copy(pendingTrade = null) }
         portfolio(true)
         ledger(true)
+        ranking(true)
         done(transaction.id)
     }
 

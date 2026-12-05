@@ -1,8 +1,7 @@
 package ru.investnavigator.app.feature
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -51,23 +50,36 @@ private val liteDark = darkColorScheme(
 )
 
 private val proLight = liteLight.copy(
-    primary = Color(0xff373984), onPrimary = Color.White,
-    primaryContainer = Color(0xffe5e5ff), onPrimaryContainer = Color(0xff282a68),
-    secondary = Color(0xff565971), onSecondary = Color.White,
-    secondaryContainer = Color(0xffe8e9f1), onSecondaryContainer = Color(0xff35374b),
+    primary = Color(0xff255d67), onPrimary = Color.White,
+    primaryContainer = Color(0xffc7e9ed), onPrimaryContainer = Color(0xff103d45),
+    secondaryContainer = Color(0xffe6ecef), onSecondaryContainer = Color(0xff20363f),
+    background = Color(0xfff3f6f7), surfaceVariant = Color(0xffe9eef0),
 )
 
-private val proDark = liteDark.copy(
-    primary = Color(0xffc4c3ff), onPrimary = Color(0xff282a68),
-    primaryContainer = Color(0xff393a6f), onPrimaryContainer = Color(0xffe4e3ff),
-    secondary = Color(0xffc2c4d8), onSecondary = Color(0xff33364c),
-    secondaryContainer = Color(0xff37394e), onSecondaryContainer = Color(0xffe1e3f6),
+private val proDark = darkColorScheme(
+    primary = Color(0xff88ded2), onPrimary = Color(0xff102f2e),
+    primaryContainer = Color(0xff234744), onPrimaryContainer = Color(0xffb5f4e8),
+    secondary = Color(0xffb6c8c8), secondaryContainer = Color(0xff2b373a),
+    onSecondaryContainer = Color(0xffd8e6e5),
+    background = Color(0xff101416), onBackground = Color(0xffeef3f3),
+    surface = Color(0xff191e21), onSurface = Color(0xffeef3f3),
+    surfaceVariant = Color(0xff222a2e), onSurfaceVariant = Color(0xffb7c3c6),
+    surfaceContainer = Color(0xff1e2528), surfaceContainerHigh = Color(0xff283135),
+    surfaceContainerHighest = Color(0xff303a3e),
+    outline = Color(0xff748285), outlineVariant = Color(0xff354145),
 )
 
+internal object ClarityMotion {
+    const val control = 200
+    const val page = 240
+}
+
+internal val LocalClarityMode = staticCompositionLocalOf { ExperienceMode.BEGINNER }
 internal val LocalClarityDark = staticCompositionLocalOf { false }
 
 private val baseTypography = Typography()
 private val clarityTypography = baseTypography.copy(
+    labelLarge = baseTypography.labelLarge.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium),
     displaySmall = baseTypography.displaySmall.copy(
         fontSize = 36.sp, lineHeight = 44.sp, letterSpacing = (-.8).sp, fontWeight = FontWeight.SemiBold,
     ),
@@ -80,7 +92,8 @@ private val clarityTypography = baseTypography.copy(
 )
 
 private val clarityShapes = Shapes(
-    small = RoundedCornerShape(24.dp), medium = RoundedCornerShape(13.dp), large = RoundedCornerShape(22.dp),
+    extraSmall = RoundedCornerShape(6.dp), small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(12.dp), large = RoundedCornerShape(16.dp),
 )
 
 @Composable
@@ -112,7 +125,7 @@ internal fun ClarityTheme(mode: ExperienceMode, dark: Boolean, content: @Composa
             secondaryContainer = secondaryContainer, onSecondaryContainer = onSecondaryContainer,
         )
     }
-    CompositionLocalProvider(LocalClarityDark provides dark) {
+    CompositionLocalProvider(LocalClarityDark provides dark, LocalClarityMode provides mode) {
         MaterialTheme(
             colorScheme = colors,
             shapes = clarityShapes,
@@ -124,7 +137,7 @@ internal fun ClarityTheme(mode: ExperienceMode, dark: Boolean, content: @Composa
 
 @Composable
 private fun animateClarityColor(color: Color, label: String) = animateColorAsState(
-    color, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 380f), label = label,
+    color, tween(ClarityMotion.control), label = label,
 )
 
 @Composable

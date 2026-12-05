@@ -42,6 +42,7 @@ internal fun ApiProfile.toPresentation() = Profile(
     firstName = preferences?.firstName,
     lastName = preferences?.lastName,
     markets = preferences?.markets,
+    allowExternalModels = preferences?.allowExternalModels == true,
     experience = onboarding?.experience?.let { InvestingExperience.valueOf(it.name) },
 )
 
@@ -50,6 +51,7 @@ internal fun ProfilePreferences.toApi() = ApiProfilePreferences(
     mode = mode?.toApi(),
     baseCurrency = baseCurrency,
     markets = markets,
+    allowExternalModels = allowExternalModels,
 )
 
 internal fun ExperienceMode.toApi() = ApiExperienceMode.valueOf(name)
@@ -241,4 +243,6 @@ internal fun ApiChatMessage.toPresentation() = ChatMessage(
     warnings = warnings,
     answerText = answerText,
     questions = questions,
+    providerMode = providerMode?.name,
+    providerStatus = providerStatus?.name,
 )

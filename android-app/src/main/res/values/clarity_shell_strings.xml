@@ -1,0 +1,34 @@
+<resources>
+    <string name="clarity_experience_hint">Подберём начальный режим. Вы сможете изменить его в профиле в любое время.</string>
+    <string name="clarity_mode_hint">Переключите режим и сравните, как выглядит один и тот же портфель.</string>
+    <string name="clarity_setup_summary">Режим %1$s · Валюта %2$s</string>
+    <string name="clarity_preview_session">За сессию · минимум 253,20 ₽ · максимум 262,40 ₽</string>
+    <string name="clarity_question_concentration">Как распределены мои активы и какая позиция занимает самую большую долю?</string>
+    <string name="clarity_question_instrument">Объясни изменение цены %1$s и что показывает график за выбранный период.</string>
+    <string name="clarity_builtin_answer">Встроенный учебный разбор</string>
+    <string name="clarity_model_answer">Ответ с участием языковой модели</string>
+    <string name="clarity_model_fallback">Модель недоступна · встроенный учебный разбор</string>
+    <string name="clarity_ranking">Рейтинг игроков</string>
+    <string name="clarity_realized_month">Результат завершённых продаж</string>
+    <string name="clarity_sale_count">Завершённых продаж — %1$d</string>
+    <string name="clarity_sale_proceeds">Сумма продаж — %1$s</string>
+    <string name="clarity_viewer_rank">Ваше место — %1$d</string>
+    <string name="clarity_unranked">Вы пока вне рейтинга</string>
+    <string name="clarity_demo_ranking">Учебный рейтинг</string>
+    <string name="clarity_demo_ranking_note">Учебный рейтинг. Ваша строка учитывает сделки демо-счёта, остальные участники — учебные примеры.</string>
+    <string name="clarity_rank_rule">Месяц по Москве. Доходность — результат продаж после комиссий в процентах от себестоимости проданных активов. При равной доходности до сотых место общее, имена упорядочены по псевдониму.</string>
+    <string name="clarity_my_rank">К моему месту</string>
+    <string name="clarity_empty_ranking">В этом месяце ещё нет участников с завершёнными продажами.</string>
+    <string name="clarity_player">Игрок</string>
+    <string name="clarity_sales">Продаж</string>
+    <string name="clarity_result">Результат</string>
+    <string name="clarity_player_you">%1$s · вы</string>
+    <string name="clarity_participation">Участие в рейтинге</string>
+    <string name="clarity_participation_detail">Другим игрокам будут видны ваш псевдоним, место, число продаж и доходность за месяц. Для псевдонима используйте от 2 до 24 букв, цифр, пробелов, дефисов или подчёркиваний.</string>
+    <string name="clarity_public_alias">Публичный псевдоним</string>
+    <string name="clarity_join">Участвовать в рейтинге</string>
+    <string name="clarity_leave">Выйти из рейтинга</string>
+    <string name="clarity_edit_name">Имя</string>
+    <string name="clarity_ai_consent">Передавать сводку портфеля модели</string>
+    <string name="clarity_ai_consent_detail">При доступном внешнем ИИ разрешить передачу долей категорий активов для разбора портфеля.</string>
+</resources>

@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -26,8 +28,10 @@ internal fun ProfileScreen(
     interests: () -> Unit,
     retake: () -> Unit,
     verification: () -> Unit,
+    ranking: () -> Unit,
 ) {
     val profile = checkNotNull(state.profile)
+    ObserveRanking(model)
     LaunchedEffect(profile.id) {
         model.portfolio()
         model.ledger()
@@ -35,6 +39,7 @@ internal fun ProfileScreen(
         model.risk()
     }
     var name by rememberSaveable { mutableStateOf(state.settings.displayName) }
+    var editName by rememberSaveable { mutableStateOf(false) }
     var chooseAvatar by rememberSaveable { mutableStateOf(false) }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
     var confirmSignOut by rememberSaveable { mutableStateOf(false) }
@@ -44,23 +49,29 @@ internal fun ProfileScreen(
         ActionStatus(state)
         FeatureCard {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                AvatarSymbol(state.settings.avatar, name)
+                val avatarLabel = stringResource(R.string.feature_choose_avatar)
+                IconButton(onClick = { chooseAvatar = true }, enabled = !state.busy,
+                    modifier = Modifier.size(56.dp).testTag("profile_avatar").semantics { contentDescription = avatarLabel }) {
+                    AvatarSymbol(state.settings.avatar, state.settings.displayName)
+                }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    if (name.isNotBlank()) Text(name, style = MaterialTheme.typography.titleLarge)
+                    Text(state.settings.displayName.ifBlank { stringResource(R.string.clarity_player) }, style = MaterialTheme.typography.titleLarge)
                     Text(stringResource(if (profile.demo) R.string.feature_demo_profile else R.string.feature_account_label))
                 }
+                TextButton(onClick = { editName = !editName }, enabled = !state.busy,
+                    modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.clarity_edit_name)) }
             }
-            TextButton(
-                onClick = { chooseAvatar = true }, enabled = !state.busy,
-                modifier = Modifier.heightIn(min = 48.dp).testTag("profile_avatar"),
-            ) { Text(stringResource(R.string.feature_choose_avatar)) }
-            FeatureField(name, { name = it.take(80) }, R.string.feature_name, "profile_name", enabled = !state.busy)
-            FeatureButton(R.string.feature_save, "save_name", !state.busy && name.trim() != state.settings.displayName) {
-                focus.clearFocus()
-                model.saveName(name.trim())
+            if (editName) {
+                FeatureField(name, { name = it.take(80) }, R.string.feature_name, "profile_name", enabled = !state.busy)
+                FeatureButton(R.string.feature_save, "save_name", !state.busy && name.trim() != state.settings.displayName) {
+                    focus.clearFocus()
+                    model.saveName(name.trim())
+                }
             }
         }
+        MonthlyRankingCard(state, model, ranking)
+        ProfileStatistics(state, model)
         FeatureCard {
             SectionTitle(R.string.feature_settings)
             Text(stringResource(R.string.feature_theme), style = MaterialTheme.typography.titleMedium)
@@ -69,10 +80,24 @@ internal fun ProfileScreen(
             }
             HorizontalDivider()
             Text(stringResource(R.string.feature_language))
+            if (!profile.demo) {
+                HorizontalDivider()
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.clarity_ai_consent), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.clarity_ai_consent_detail), style = MaterialTheme.typography.bodySmall)
+                    }
+                    val label = stringResource(R.string.clarity_ai_consent)
+                    Switch(checked = profile.allowExternalModels, enabled = !state.busy,
+                        onCheckedChange = { model.preferences(ProfilePreferences(allowExternalModels = it)) },
+                        modifier = Modifier.testTag("external_model_consent").semantics { contentDescription = label })
+                }
+            }
         }
         FeatureCard {
             Text(stringResource(R.string.feature_setup_mode), style = MaterialTheme.typography.titleMedium)
-            ProfileModeChoices(profile.mode, !state.busy) { model.changeMode(it) }
+            ModePicker(profile.mode, !state.busy) { model.changeMode(it) }
             HorizontalDivider()
             Text(stringResource(R.string.feature_base_currency), style = MaterialTheme.typography.titleMedium)
             val catalog = state.catalog.value
@@ -91,7 +116,6 @@ internal fun ProfileScreen(
             ProfileSetting(R.string.feature_interests, "profile_markets", interests)
             ProfileSetting(R.string.feature_profile_document_preview, "profile_verification", verification)
         }
-        ProfileStatistics(state, model)
         if (profile.demo) {
             TextButton(onClick = { confirmReset = true }, enabled = !state.busy,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("demo_reset")) {
@@ -279,17 +303,6 @@ internal fun ExperienceScreen(state: FeatureState, model: FeatureViewModel, back
         ActionStatus(state)
         FeatureButton(R.string.feature_save, "save_experience", !state.busy && selected != null && selected != state.settings.experience) {
             selected?.let { model.saveExperience(it, back) }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ProfileModeChoices(mode: ExperienceMode, enabled: Boolean, select: (ExperienceMode) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ExperienceMode.entries.forEach { option ->
-            FilterChip(option == mode, { select(option) }, { Text(stringResource(modeLabel(option))) },
-                Modifier.heightIn(min = 48.dp).testTag("mode_${option.name.lowercase()}"), enabled = enabled)
         }
     }
 }

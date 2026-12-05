@@ -30,10 +30,11 @@ internal data class Credentials(val owner: UUID, val demo: Boolean, val access: 
 
 internal class FeatureFailure(val status: Int, val code: String? = null) : RuntimeException()
 
-internal interface FeatureRepository {
+internal interface FeatureRepository : PortfolioSession {
     suspend fun capabilities(): Capabilities
     suspend fun restore(): Pair<Credentials, Profile>?
     suspend fun demo(mode: ExperienceMode = ExperienceMode.BEGINNER): Pair<Credentials, Profile>
+    suspend fun deviceDemo(mode: ExperienceMode): Pair<Credentials, Profile> = demo(mode)
     suspend fun login(email: String, password: String): Pair<Credentials, Profile>
     suspend fun register(email: String, password: String, details: RegistrationDetails)
     suspend fun verify(code: String)
@@ -41,6 +42,11 @@ internal interface FeatureRepository {
     suspend fun forgot(email: String)
     suspend fun resetPassword(code: String, password: String)
     suspend fun signOut()
+}
+
+internal interface PortfolioSession {
+    suspend fun ranking(): MonthlyRanking
+    suspend fun rankingParticipation(alias: String?): MonthlyRanking
     suspend fun resetDemo()
     suspend fun updateProfile(preferences: ProfilePreferences): Profile
     suspend fun onboard(
@@ -235,6 +241,14 @@ internal class RetrofitFeatureRepository(
         }
         return MarketDepth(snapshot, result.unavailableReason?.let { DepthUnavailableReason.valueOf(it.name) })
     }
+
+    override suspend fun ranking() =
+        authorized { it.createService(ProfilesApi::class.java).getMonthlyRanking() }.toPresentation()
+
+    override suspend fun rankingParticipation(alias: String?) =
+        authorized { it.createService(ProfilesApi::class.java).setRankingParticipation(
+            ru.investnavigator.api.models.RankingParticipation(alias),
+        ) }.toPresentation()
 
     override suspend fun overview() =
         authorized { it.createService(PortfolioApi::class.java).getPortfolioOverview() }.toPresentation()

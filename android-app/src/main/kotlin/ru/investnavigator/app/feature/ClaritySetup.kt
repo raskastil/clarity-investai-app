@@ -6,7 +6,7 @@ internal enum class InvestingExperience(val suggestedMode: ExperienceMode) {
     OVER_ONE_YEAR(ExperienceMode.PRO),
 }
 
-internal enum class SetupStage { EXPERIENCE, RISK, PREFERENCES, ACCESS }
+internal enum class SetupStage { EXPERIENCE, MODE, RISK, PREFERENCES, ACCESS }
 
 internal data class SetupDraft(
     val stage: SetupStage = SetupStage.EXPERIENCE,

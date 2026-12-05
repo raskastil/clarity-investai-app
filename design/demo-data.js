@@ -7,9 +7,10 @@ const DEMO = {
   previousClose: 254.65,
   positions: [
     { id: "sber", ticker: "SBER", name: "Сбербанк", venue: "MOEX (Мосбиржа)", group: "stocks", quantity: 120, price: 260, basis: 28800, currency: "RUB" },
-    { id: "lkoh", ticker: "LKOH", name: "ЛУКОЙЛ", venue: "MOEX (Мосбиржа)", group: "stocks", quantity: 20, price: 6115, basis: 107200, currency: "RUB" },
-    { id: "fund", ticker: "DEMOFUND", name: "Демо-фонд", venue: "Учебный фонд", group: "funds", quantity: 4000, price: 16.25, basis: 60000, currency: "RUB" },
-    { id: "btc", ticker: "BTC/USD", name: "Биткоин", venue: "Учебная криптоплощадка", group: "crypto", quantity: 0.005, price: 60000, basis: 28000, currency: "USD" },
+    { id: "vtbr", ticker: "VTBR", name: "ВТБ", venue: "MOEX (Мосбиржа)", group: "stocks", quantity: 1000, price: 122.30, basis: 107200, currency: "RUB" },
+    { id: "fund", ticker: "BLB", name: "Билби", venue: "Вымышленный учебный фонд", group: "funds", quantity: 4000, price: 16.25, basis: 60000, currency: "RUB" },
+    { id: "btc", ticker: "BTC/USD", name: "Биткоин", venue: "Учебная криптоплощадка", group: "crypto", quantity: 0.004, price: 60000, basis: 22000, currency: "USD" },
+    { id: "eth", ticker: "ETH/USD", name: "Эфир", venue: "Учебная криптоплощадка", group: "crypto", quantity: 0.02, price: 3000, basis: 6000, currency: "USD" },
   ],
   sber: {
     bars: [

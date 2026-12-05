@@ -21,6 +21,7 @@ internal data class Profile(
     val lastName: String? = null,
     val markets: Set<String>? = null,
     val experience: InvestingExperience? = null,
+    val allowExternalModels: Boolean = false,
 )
 
 internal data class ProfilePreferences(
@@ -28,6 +29,7 @@ internal data class ProfilePreferences(
     val mode: ExperienceMode? = null,
     val baseCurrency: String? = null,
     val markets: Set<String>? = null,
+    val allowExternalModels: Boolean? = null,
 )
 
 internal data class Onboarding(
@@ -209,6 +211,8 @@ internal data class ChatMessage(
     val warnings: List<String>? = null,
     val answerText: String? = null,
     val questions: List<String>? = null,
+    val providerMode: String? = null,
+    val providerStatus: String? = null,
 ) {
     enum class Role { USER, ASSISTANT }
 }

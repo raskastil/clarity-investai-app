@@ -278,7 +278,7 @@ internal class PortfolioStore(
         ) { rows -> buildList { while (rows.next()) add(readEntry(rows)) } }
     }
 
-    private fun readEntry(row: ResultSet): LedgerEntry {
+    internal fun readEntry(row: ResultSet): LedgerEntry {
         val id = row.getString("instrument_id")
         val currency = row.getString("currency")
         val instrument = Instrument(

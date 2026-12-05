@@ -102,6 +102,17 @@ fun Route.accountRoutes(feature: AccountsFeature) {
             patch {
                 call.accountResponse { feature.profiles.patch(feature.requireOwner(call), call.jsonBody()) }
             }
+            get("/monthly-ranking") {
+                call.accountResponse { feature.rankings.read(feature.requireOwner(call)) }
+            }
+            put("/ranking-participation") {
+                call.accountResponse {
+                    val owner = feature.requireOwner(call)
+                    val input = call.jsonBody()
+                    if (input.keySet().any { it != "alias" }) invalid()
+                    feature.rankings.participate(owner, input.optionalString("alias", 24))
+                }
+            }
             get("/onboarding") {
                 call.accountResponse { feature.profiles.onboarding(feature.requireOwner(call)) }
             }

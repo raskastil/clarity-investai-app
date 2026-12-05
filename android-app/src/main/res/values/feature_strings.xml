@@ -2,7 +2,7 @@
 <resources>
     <string name="feature_app_name" translatable="false">Clarity</string>
     <string name="feature_welcome_intro">Учебный портфель, обзор рынка и разбор данных с ИИ-помощником.</string>
-    <string name="feature_demo_enter">Попробовать демо</string>
+    <string name="feature_demo_enter">Открыть демо-портфель</string>
     <string name="feature_account_label">Основной аккаунт</string>
     <string name="feature_accounts_unavailable">Вход в аккаунт сейчас недоступен.</string>
     <string name="feature_login">Войти</string>
@@ -51,7 +51,7 @@
     <string name="feature_market">Рынок</string>
     <string name="feature_assistant">ИИ-помощник</string>
     <string name="feature_profile">Профиль</string>
-    <string name="feature_setup_mode">Режим обучения</string>
+    <string name="feature_setup_mode">Режим интерфейса</string>
     <string name="feature_beginner">Lite</string>
     <string name="feature_beginner_description">Линейный график и подсказки к рыночным данным.</string>
     <string name="feature_pro">Pro</string>

@@ -17,6 +17,59 @@ import kotlin.test.assertTrue
 
 class PortfolioIntegrationTest {
     @Test
+    fun rankingUsesPrivateMonthlySalesAndRequiresAnExplicitAliasForPublication() = AccountsTestServer().use { app ->
+        val endpoint = "me/monthly-ranking"
+        val consent = "me/ranking-participation"
+        app.request(endpoint).assertError(401, "unauthorized")
+        val viewer = app.account()
+        val other = app.verifiedAccount("neighbor@example.test").get("accessToken").asString
+        assertEquals(0, app.request(endpoint, bearer = viewer).json.getAsJsonObject("viewer").get("sales").asInt)
+        val demo = app.demo()
+        assertTrue(app.request(endpoint, bearer = demo).json.get("demo").asBoolean)
+        for (bearer in listOf(other, viewer)) {
+            assertEquals(201, app.record(bearer, trade("BUY", "10", "100", "10", date = "2026-10-30")).status)
+            val sale = trade("SELL", "5", "90", "5", date = "2026-11-02")
+            repeat(2) { assertEquals(201, app.record(bearer, sale).status) }
+        }
+        assertEquals(0, app.request(endpoint, bearer = viewer).json.getAsJsonArray("rows").size())
+        assertEquals(200, app.request(consent, "PUT", """{"alias":"Север"}""", other).status)
+        app.request(consent, "PUT", """{"alias":"secret@example.test"}""", viewer).assertError(400, "invalid_request")
+        val table = app.request(consent, "PUT", """{"alias":"Ирис"}""", viewer).json
+        val own = table.getAsJsonObject("viewer")
+        assertEquals(1, own.get("sales").asInt)
+        assertEquals("450.00", own.get("proceedsRub").asString)
+        assertEquals("-60.00", own.get("realizedRub").asString)
+        assertEquals("-11.88", own.get("returnPercent").asString)
+        val rows = table.getAsJsonArray("rows").map { it.asJsonObject }
+        assertEquals(listOf("Ирис", "Север"), rows.map { it.get("alias").asString })
+        assertEquals(listOf(1, 1), rows.map { it.get("rank").asInt })
+        assertEquals(listOf(true, false), rows.map { it.get("viewer").asBoolean })
+        assertEquals(setOf("rank", "alias", "sales", "returnPercent", "viewer"), rows.last().keySet())
+        assertEquals(200, app.request(consent, "PUT", """{"alias":null}""", other).status)
+        assertEquals(1, app.request(endpoint, bearer = viewer).json.getAsJsonArray("rows").size())
+    }
+
+    @Test
+    fun monthlyWindowUsesMoscowMidnightAndCarriesEarlierPurchasesIntoCostBasis() = AccountsTestServer().use { app ->
+        val email = "calendar@example.test"
+        val bearer = app.verifiedAccount(email).get("accessToken").asString
+        assertEquals(201, app.record(bearer, trade("BUY", "10", "100", "0", date = "2026-10-01")).status)
+        fun sell(at: String) = trade("SELL", "1", "120", "0", date = "2026-10-31")
+            .replace("2026-10-31T12:00:00Z", at)
+        assertEquals(201, app.record(bearer, sell("2026-10-31T20:59:59Z")).status)
+        assertEquals(201, app.record(bearer, sell("2026-10-31T21:00:00Z")).status)
+        val result = app.request("me/monthly-ranking", bearer = bearer).json.getAsJsonObject("viewer")
+        assertEquals(1, result.get("sales").asInt)
+        assertEquals("20.00", result.get("returnPercent").asString)
+        app.clock.advance(java.time.Duration.ofDays(30))
+        val renewed = app.login(email).json.get("accessToken").asString
+        val december = app.request("me/monthly-ranking", bearer = renewed).json
+        assertEquals("2026-12", december.get("month").asString)
+        assertEquals(0, december.getAsJsonObject("viewer").get("sales").asInt)
+        assertFalse(december.getAsJsonObject("viewer").has("rank"))
+    }
+
+    @Test
     fun weightedAverageBuyFeesNetSellFeesAndPartialQuoteCoverage() = AccountsTestServer().use { app ->
         val bearer = app.account()
         assertEquals(201, app.record(bearer, trade("BUY", "10", "100", "10", date = "2026-11-01")).status)
@@ -86,6 +139,9 @@ class PortfolioIntegrationTest {
             assertEquals(201, sold.status)
             assertEquals("RUB", sold.json.getAsJsonObject("fxEvidence").get("fromCurrency").asString)
             assertEquals("135.00", sold.json.amount("realizedGain"))
+            val score = app.request("me/monthly-ranking", bearer = bearer).json.getAsJsonObject("viewer")
+            assertEquals("600.00", score.get("proceedsRub").asString)
+            assertEquals("135.00", score.get("realizedRub").asString)
             market.rate("USD", "RUB", "2026-11-01", "USD", "RUB", "150")
             val holding = app.positions(bearer).single()
             assertEquals("0.006", holding.get("quantity").asString)

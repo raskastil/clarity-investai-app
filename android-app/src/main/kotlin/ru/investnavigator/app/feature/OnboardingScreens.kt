@@ -3,7 +3,6 @@ package ru.investnavigator.app.feature
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -37,130 +36,129 @@ import androidx.compose.ui.unit.dp
 import ru.investnavigator.app.R
 
 @Composable
-internal fun OnboardingScreen(state: FeatureState, model: FeatureViewModel, dark: Boolean) {
-    val draft = state.setup
-    val stage = draft.stage
-    var experience by rememberSaveable(stage) { mutableStateOf(draft.experience) }
-    var modeOverride by rememberSaveable(stage) { mutableStateOf(draft.modeOverride) }
-    var risk by rememberSaveable(stage) { mutableStateOf(draft.risk) }
-    var currency by rememberSaveable(stage) { mutableStateOf(draft.currency) }
-    var interests by rememberSaveable(stage) { mutableStateOf(ArrayList(draft.interests)) }
-    val mode = modeOverride ?: experience?.suggestedMode ?: ExperienceMode.BEGINNER
-    val back: () -> Unit = {
-        if (!state.busy && stage != SetupStage.EXPERIENCE) {
-            model.saveSetupDraft(draft.copy(
-                stage = SetupStage.entries[stage.ordinal - 1],
-                experience = experience, modeOverride = modeOverride, risk = risk,
-                currency = currency, interests = interests.toSet(),
-            ))
+internal fun OnboardingScreen(
+    state: FeatureState, model: FeatureViewModel, dark: Boolean,
+    cancel: (() -> Unit)? = null, saved: (() -> Unit)? = null,
+) {
+    val replay = cancel != null
+    val owner = state.profile
+    val current = if (replay) state.setupRetake() else null
+    val initial = state.setup
+    var replayStage by rememberSaveable { mutableStateOf(SetupStage.EXPERIENCE) }
+    val stage = if (replay) replayStage else initial.stage
+    var experience by rememberSaveable { mutableStateOf(current?.experience ?: initial.experience) }
+    var modeOverride by rememberSaveable { mutableStateOf(current?.mode ?: initial.modeOverride) }
+    var risk by rememberSaveable { mutableStateOf(if (replay) null else initial.risk) }
+    val selectedRisk = risk ?: current?.risk
+    var currency by rememberSaveable { mutableStateOf(if (replay) owner!!.baseCurrency else initial.currency) }
+    var interests by rememberSaveable {
+        mutableStateOf(ArrayList(if (replay) state.settings.interests else initial.interests))
+    }
+    val draft = SetupDraft(stage, experience, modeOverride, selectedRisk, currency, interests.toSet())
+    val enabled = !state.busy
+    val advance: (SetupStage) -> Unit = { next ->
+        when {
+            replay -> replayStage = next
+            owner != null && next == SetupStage.ACCESS -> model.finishSetup(draft.copy(stage = next))
+            else -> model.saveSetupDraft(draft.copy(stage = next))
         }
     }
-    BackHandler(stage != SetupStage.EXPERIENCE, back)
-    ClarityTheme(mode, dark) {
-        Column(
-            Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = ClaritySpacing.screen),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Row(
-                Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(min = 52.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                ClarityWordmark()
-                if (stage != SetupStage.EXPERIENCE) {
-                    TextButton(
-                        onClick = back, enabled = !state.busy,
-                        modifier = Modifier.heightIn(min = ClaritySpacing.touch).testTag("navigate_back"),
-                    ) {
-                        Text(stringResource(R.string.feature_back))
-                    }
-                }
-            }
-            val progress by animateFloatAsState(
-                (stage.ordinal + 1f) / SetupStage.entries.size, spring(stiffness = 500f),
-                label = "onboarding progress",
-            )
-            LinearProgressIndicator(progress = { progress }, modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth())
-            AnimatedContent(
-                targetState = stage, modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().weight(1f),
-                transitionSpec = {
-                    val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                    (fadeIn(tween(225)) + slideInHorizontally(tween(225)) { direction * it / 16 })
-                        .togetherWith(fadeOut(tween(160)) + slideOutHorizontally(tween(225)) { -direction * it / 16 })
-                }, label = "onboarding step",
-            ) { page ->
-                Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 18.dp)
-                        .testTag("setup_${page.name.lowercase()}"),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    when (page) {
-                        SetupStage.EXPERIENCE -> {
-                            PortfolioPreview(mode)
-                            SectionTitle(R.string.feature_onboarding_experience)
-                            ExperienceChoices(experience, !state.busy) {
-                                experience = it
-                                modeOverride = null
-                            }
-                            experience?.let {
-                                Text(stringResource(R.string.feature_suggested_mode, stringResource(modeLabel(it.suggestedMode))),
-                                    style = MaterialTheme.typography.bodySmall)
-                            }
-                            ModePicker(mode, !state.busy) { modeOverride = it.takeUnless { value -> value == experience?.suggestedMode } }
-                        }
-                        SetupStage.RISK -> {
-                            SectionTitle(R.string.feature_risk_title)
-                            Text(stringResource(R.string.feature_choose_risk))
-                            RiskChoices(risk, !state.busy) { risk = it }
-                        }
-                        SetupStage.PREFERENCES -> {
-                            SectionTitle(R.string.feature_preferences)
-                            Text(stringResource(R.string.feature_base_currency), style = MaterialTheme.typography.titleMedium)
-                            CurrencyChoices(currency, portfolioBaseCurrencies, !state.busy) { currency = it }
-                            Text(stringResource(R.string.feature_setup_fx), style = MaterialTheme.typography.bodySmall)
-                            SectionTitle(R.string.feature_interests)
-                            MarketInterestChoices(interests.toSet(), !state.busy, null) {
-                                interests = ArrayList(it)
-                            }
-                        }
-                        SetupStage.ACCESS -> {
-                            SectionTitle(R.string.feature_complete_setup)
-                            Text(stringResource(modeLabel(draft.mode)))
-                        }
-                    }
-                    ActionStatus(state)
-                }
-            }
+    val back: () -> Unit = {
+        if (enabled) {
+            if (stage == SetupStage.EXPERIENCE) cancel?.invoke()
+            else advance(SetupStage.entries[stage.ordinal - 1])
+        }
+    }
+    BackHandler(replay || stage != SetupStage.EXPERIENCE, back)
+    ClarityTheme(draft.mode, dark) {
+        Surface(color = MaterialTheme.colorScheme.background) {
             Column(
-                Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(vertical = 8.dp),
+                Modifier.fillMaxSize().then(if (replay) Modifier else Modifier.safeDrawingPadding())
+                    .padding(horizontal = ClaritySpacing.screen),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                val next: (SetupDraft) -> Unit = {
-                    if (state.profile != null && it.stage == SetupStage.ACCESS) model.finishSetup(it)
-                    else model.saveSetupDraft(it)
-                }
-                val proceed = {
-                    when (stage) {
-                        SetupStage.EXPERIENCE -> next(draft.copy(stage = SetupStage.RISK, experience = experience, modeOverride = modeOverride))
-                        SetupStage.RISK -> next(draft.copy(stage = SetupStage.PREFERENCES, risk = risk))
-                        SetupStage.PREFERENCES -> next(draft.copy(stage = SetupStage.ACCESS, currency = currency, interests = interests.toSet()))
-                        SetupStage.ACCESS -> model.finishSetup(draft)
+                Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(min = 56.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (stage != SetupStage.EXPERIENCE || replay) ClarityBack(back, enabled)
+                    ClarityWordmark(Modifier.weight(1f))
+                    if (replay) {
+                        TextButton(onClick = checkNotNull(cancel), enabled = enabled, modifier = Modifier.testTag("retake_cancel")) {
+                            Text(stringResource(R.string.feature_cancel))
+                        }
+                    } else {
+                        TextButton(onClick = { model.skipSetup(draft) }, enabled = enabled,
+                            modifier = Modifier.testTag(if (stage == SetupStage.RISK) "risk_skip" else "experience_skip")) {
+                            Text(stringResource(R.string.feature_skip))
+                        }
                     }
                 }
-                FeatureButton(
-                    if (stage == SetupStage.ACCESS) R.string.feature_retry else R.string.feature_continue,
-                    "setup_continue", !state.busy && (stage != SetupStage.RISK || risk != null) &&
-                        (stage != SetupStage.EXPERIENCE || experience != null), proceed,
-                )
-                if (stage == SetupStage.RISK || stage == SetupStage.EXPERIENCE) {
-                    TextButton(
-                        onClick = {
-                            if (stage == SetupStage.RISK) next(draft.copy(stage = SetupStage.PREFERENCES, risk = null))
-                            else next(draft.copy(stage = SetupStage.RISK, experience = null, modeOverride = modeOverride))
-                        },
-                        enabled = !state.busy,
-                        modifier = Modifier.heightIn(min = 48.dp).testTag(if (stage == SetupStage.RISK) "risk_skip" else "experience_skip"),
-                    ) { Text(stringResource(R.string.feature_skip)) }
+                val progress by animateFloatAsState((stage.ordinal + 1f) / SetupStage.entries.size,
+                    tween(ClarityMotion.page), label = "step")
+                LinearProgressIndicator(progress = { progress }, modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth())
+                AnimatedContent(
+                    targetState = stage, modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().weight(1f),
+                    transitionSpec = {
+                        val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                        (fadeIn(tween(ClarityMotion.page)) + slideInHorizontally(tween(ClarityMotion.page)) { direction * it / 12 })
+                            .togetherWith(fadeOut(tween(ClarityMotion.control)) + slideOutHorizontally(tween(ClarityMotion.page)) { -direction * it / 12 })
+                    }, label = "step content",
+                ) { page ->
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 24.dp)
+                        .testTag("setup_${page.name.lowercase()}"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        val title = when (page) {
+                            SetupStage.EXPERIENCE -> R.string.feature_onboarding_experience
+                            SetupStage.MODE -> R.string.feature_setup_mode
+                            SetupStage.RISK -> R.string.feature_risk_title
+                            SetupStage.PREFERENCES -> R.string.feature_preferences
+                            SetupStage.ACCESS -> R.string.feature_complete_setup
+                        }
+                        Text(stringResource(title), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                        when (page) {
+                            SetupStage.EXPERIENCE -> {
+                                Text(stringResource(R.string.clarity_experience_hint))
+                                ExperienceChoices(experience, enabled) {
+                                    if (experience != it) { experience = it; modeOverride = null }
+                                }
+                            }
+                            SetupStage.MODE -> {
+                                Text(stringResource(R.string.clarity_mode_hint))
+                                ModePicker(draft.mode, enabled) { modeOverride = it }
+                                PortfolioPreview(draft.mode)
+                            }
+                            SetupStage.RISK -> {
+                                Text(stringResource(R.string.feature_choose_risk))
+                                RiskChoices(selectedRisk, enabled) { risk = it }
+                            }
+                            SetupStage.PREFERENCES -> {
+                                SectionTitle(R.string.feature_base_currency)
+                                val catalog = state.catalog.value
+                                val supported = if (!replay) portfolioBaseCurrencies else supportedSetupCurrencies(
+                                    catalog?.markets.orEmpty(), catalog?.instruments.orEmpty(), owner!!.demo,
+                                ) + owner.baseCurrency
+                                CurrencyChoices(currency, supported, enabled) { currency = it }
+                                Text(stringResource(R.string.feature_setup_fx), style = MaterialTheme.typography.bodySmall)
+                                SectionTitle(R.string.feature_interests)
+                                MarketInterestChoices(interests.toSet(), enabled, catalog?.markets) { interests = ArrayList(it) }
+                            }
+                            SetupStage.ACCESS -> {
+                                Text(stringResource(R.string.clarity_setup_summary, stringResource(modeLabel(draft.mode)), currency))
+                                selectedRisk?.let { Text(stringResource(riskLabel(it))) }
+                            }
+                        }
+                        ActionStatus(state)
+                    }
+                }
+                val final = stage == SetupStage.ACCESS
+                Box(Modifier.widthIn(max = 560.dp).padding(vertical = 8.dp)) {
+                    FeatureButton(if (final) R.string.feature_save else R.string.feature_continue,
+                        if (final && replay) "retake_save" else "setup_continue",
+                        enabled && (replay || stage != SetupStage.EXPERIENCE || experience != null) &&
+                            (replay || stage != SetupStage.RISK || selectedRisk != null)) {
+                        if (!final) advance(SetupStage.entries[stage.ordinal + 1])
+                        else if (replay) model.saveSetupRetake(SetupRetake(experience, selectedRisk, draft.mode,
+                            current!!.theme), currency, interests.toSet(), checkNotNull(saved))
+                        else model.finishSetup(draft)
+                    }
                 }
             }
         }
@@ -171,75 +169,17 @@ internal fun OnboardingScreen(state: FeatureState, model: FeatureViewModel, dark
 internal fun SetupRetakeScreen(
     state: FeatureState, model: FeatureViewModel, cancel: () -> Unit, done: () -> Unit,
 ) {
-    val owner = checkNotNull(state.profile)
-    val current = state.setupRetake()
-    var experience by rememberSaveable(owner.id) { mutableStateOf(current.experience) }
-    var selectedRisk by rememberSaveable(owner.id) { mutableStateOf<RiskProfile.Level?>(null) }
-    var mode by rememberSaveable(owner.id) { mutableStateOf(current.mode) }
-    var theme by rememberSaveable(owner.id) { mutableStateOf(current.theme) }
-    val draft = SetupRetake(experience, selectedRisk ?: current.risk, mode, theme)
-    LaunchedEffect(owner.id) { model.risk() }
-    BackHandler { if (!state.busy) cancel() }
-
-    val dark = themeIsDark(theme)
-    ClaritySystemBars(dark, restoreDark = themeIsDark(current.theme))
-    ClarityTheme(mode, dark) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                FeatureColumn(R.string.feature_retake_onboarding, "setup_retake", modifier = Modifier.weight(1f)) {
-                    SectionTitle(R.string.feature_onboarding_experience)
-                    ExperienceChoices(experience, !state.busy) {
-                        if (it != experience) {
-                            experience = it
-                            mode = it.suggestedMode
-                        }
-                    }
-                    SectionTitle(R.string.feature_risk_title)
-                    Text(stringResource(R.string.feature_choose_risk))
-                    if (state.risk.loading && draft.risk == null) LoadingMark()
-                    ErrorLine(state.risk.error) { model.risk(true) }
-                    RiskChoices(draft.risk, !state.busy) { selectedRisk = it }
-                    SectionTitle(R.string.feature_setup_mode)
-                    ModePicker(mode, !state.busy) { mode = it }
-                    SectionTitle(R.string.feature_theme)
-                    ThemeChoices(theme, !state.busy, tagPrefix = "retake_theme") { theme = it }
-                    PortfolioPreview(mode)
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Column(
-                    Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(
-                        horizontal = ClaritySpacing.screen, vertical = 8.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ActionStatus(state)
-                    ClarityActions(
-                        R.string.feature_save, "retake_save", { model.saveSetupRetake(draft, done) },
-                        R.string.feature_cancel, "retake_cancel", cancel,
-                        enabled = !state.busy,
-                    )
-                }
-            }
-        }
-    }
+    LaunchedEffect(state.profile?.id) { model.risk(); model.catalog() }
+    OnboardingScreen(state, model, themeIsDark(state.profile?.theme), cancel, done)
 }
 
 @Composable
 internal fun ClarityWordmark(modifier: Modifier = Modifier) {
-    Row(
-        modifier, verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        val accent = MaterialTheme.colorScheme.primary
-        Canvas(Modifier.size(19.dp)) {
-            val stroke = 2.dp.toPx()
-            drawLine(accent, Offset(size.width * .1f, size.height * .62f), Offset(size.width * .39f, size.height * .82f), stroke, StrokeCap.Round)
-            drawLine(accent, Offset(size.width * .39f, size.height * .82f), Offset(size.width * .88f, size.height * .18f), stroke, StrokeCap.Round)
-        }
-        Text(
-            stringResource(R.string.feature_app_name), Modifier.semantics { heading() },
-            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-        )
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.clarity_app_mark),
+            contentDescription = null, modifier = Modifier.size(32.dp))
+        Text(stringResource(R.string.feature_app_name), style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold)
     }
 }
 
@@ -264,11 +204,21 @@ internal fun ExperienceChoices(selected: InvestingExperience?, enabled: Boolean,
 }
 
 @Composable
-private fun ModePicker(mode: ExperienceMode, enabled: Boolean, change: (ExperienceMode) -> Unit) {
-    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        ExperienceMode.entries.forEach { option ->
-            val label = if (option == ExperienceMode.PRO) R.string.feature_pro_full else R.string.feature_lite_full
-            SetupChoice(label, null, mode == option, enabled, "mode_${option.name.lowercase()}") { change(option) }
+internal fun ModePicker(mode: ExperienceMode, enabled: Boolean, change: (ExperienceMode) -> Unit) {
+    val modes = ExperienceMode.entries
+    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Box(Modifier.padding(2.dp)) {
+            SlidingSelection(modes.indexOf(mode), modes.size) { index ->
+                val option = modes[index]
+                val active = option == mode
+                Box(Modifier.weight(1f).heightIn(min = 48.dp)
+                    .selectable(active, enabled = enabled, role = Role.RadioButton, onClick = { if (!active) change(option) })
+                    .testTag("mode_${option.name.lowercase()}").padding(8.dp), contentAlignment = Alignment.Center) {
+                    Text(stringResource(modeLabel(option)), style = MaterialTheme.typography.titleMedium,
+                        color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
     }
 }
@@ -301,7 +251,7 @@ private fun SetupChoice(label: Int, detail: Int?, selected: Boolean, enabled: Bo
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.medium
     val outline by androidx.compose.animation.animateColorAsState(
-        if (selected) colors.primary else colors.outlineVariant, spring(stiffness = 500f), label = "choice outline",
+        if (selected) colors.primary else colors.outlineVariant, tween(ClarityMotion.control), label = "choice outline",
     )
     Surface(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).border(1.dp, outline, shape)
@@ -386,8 +336,8 @@ internal fun MarketInterestChoices(selected: Set<String>, enabled: Boolean, mark
 @Composable
 internal fun PortfolioPreview(mode: ExperienceMode) {
     val pro = mode == ExperienceMode.PRO
-    val accent = androidx.compose.ui.graphics.Color(0xffc7ceff)
-    val candleAlpha by animateFloatAsState(if (pro) 1f else 0f, spring(stiffness = 420f), label = "chart style")
+    val accent = if (pro) androidx.compose.ui.graphics.Color(0xff86ead8) else androidx.compose.ui.graphics.Color(0xffc7ceff)
+    val candleAlpha by animateFloatAsState(if (pro) 1f else 0f, tween(ClarityMotion.control), label = "chart style")
     val guide = accent.copy(alpha = .2f)
     AccentPanel {
         Text(stringResource(R.string.feature_preview_portfolio), style = MaterialTheme.typography.labelLarge)
@@ -414,8 +364,9 @@ internal fun PortfolioPreview(mode: ExperienceMode) {
         HorizontalDivider()
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("248 500 ₽", style = MaterialTheme.typography.titleLarge.clarityNumbers(), fontWeight = FontWeight.Bold)
-            Text("+10,94 %", style = MaterialTheme.typography.titleSmall)
+            Text("↑ +10,94 %", style = MaterialTheme.typography.titleSmall)
         }
+        if (pro) Text(stringResource(R.string.clarity_preview_session), style = MaterialTheme.typography.labelMedium.clarityNumbers())
         Text(
             stringResource(if (pro) R.string.feature_pro_description else R.string.feature_beginner_description),
             style = MaterialTheme.typography.bodySmall,

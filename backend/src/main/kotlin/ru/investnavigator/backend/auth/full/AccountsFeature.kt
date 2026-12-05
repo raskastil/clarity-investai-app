@@ -32,6 +32,8 @@ class AccountsFeature(
     internal val profiles = ProfileStore(dataSource, clock, market.supportedBases)
     internal val portfolio = PortfolioStore(dataSource, market, clock, resetAssistantHistory)
 
+    internal val rankings = ru.investnavigator.backend.portfolio.full.RankingStore(dataSource, clock, portfolio::readEntry)
+
     private val mailQueue = ThreadPoolExecutor(
         1, 1, 30, TimeUnit.SECONDS, ArrayBlockingQueue(64),
         { task -> Thread(task, "account-smtp").apply { isDaemon = true } },

@@ -247,6 +247,7 @@ internal fun withDatabase(legacy: Boolean = false, test: (PGSimpleDataSource, ()
     val data = PGSimpleDataSource().apply {
         setURL(url)
         user = "assistant_test"
+        System.getenv("ASSISTANT_TEST_DB_PASSWORD")?.let { password = it }
         currentSchema = schema
         connectTimeout = 2
         socketTimeout = 5

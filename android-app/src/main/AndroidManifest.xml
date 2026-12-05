@@ -4,6 +4,8 @@
     <application
         android:allowBackup="false"
         android:label="@string/feature_app_name"
+        android:icon="@mipmap/clarity_launcher"
+        android:roundIcon="@mipmap/clarity_launcher"
         android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">

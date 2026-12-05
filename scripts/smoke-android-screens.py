@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 APP_ID = "ru.investnavigator.app"
 SBER = "MOEX:TQBR:SBER"
 SBER_QUESTION = "Что произошло с акциями Сбербанка сегодня? Объясни, что показывает график."
-DISCLOSURE = "ИИ может ошибаться. Проверяйте данные перед принятием решений."
+DISCLOSURE = "ИИ может ошибаться. Проверяйте данные перед принятием решения."
 
 
 class AndroidScreen:
@@ -56,13 +56,25 @@ class AndroidScreen:
                 time.sleep(0.3)
                 continue
             nodes = self.matches(layout, label)
-            node = next((item for item in nodes if not enabled or item.get("enabled") == "true"), None)
+            node = next((item for item in nodes if not enabled or self.tappable(item, layout)), None)
             if node is not None:
                 return node
             if scroll is not None and attempt > 0:
                 self.scroll(layout, down=scroll)
             time.sleep(0.3)
         raise AssertionError(f"Clarity element unavailable: {label}")
+
+    @staticmethod
+    def tappable(node, layout):
+        if node.get("enabled") != "true":
+            return False
+        _, top, _, bottom = map(int, re.findall(r"\d+", node.get("bounds", "")))
+        app = next(item for item in layout.iter("node") if item.get("package") == APP_ID)
+        _, screen_top, _, screen_bottom = map(int, re.findall(r"\d+", app.get("bounds", "")))
+        # A clipped row at the system gesture edge is visible to UI Automator.
+        center = (top + bottom) // 2
+        inset = (screen_bottom - screen_top) // 50
+        return bottom - top >= inset and screen_top + inset <= center <= screen_bottom - inset
 
     def tap(self, label, *, scroll=None):
         x, y = self.center(self.find(label, scroll=scroll, enabled=True))
@@ -106,9 +118,16 @@ def exercise(screen, record_sale):
     screen.find(DISCLOSURE)
     layout = screen.hierarchy()
     assert len(screen.matches(layout, SBER_QUESTION)) == 1, "Expected one visible SBER question"
-    screen.tap("chat_back_instrument")
+    screen.tap("navigate_back")
+    screen.find("instrument_screen")
 
-    screen.tap("instrument_switch_mode", scroll=False)
+    screen.tap("navigate_back")
+    screen.tap("navigate_back")
+    screen.tap("tab_profile")
+    screen.tap("mode_pro", scroll=True)
+    screen.tap("tab_portfolio")
+    screen.tap("open_holdings", scroll=True)
+    screen.tap(f"holding_{SBER}", scroll=True)
     screen.tap("chart_candles", scroll=True)
     screen.find("chart_point_close", scroll=True)
     screen.scroll(screen.hierarchy(), down=True)
@@ -129,13 +148,14 @@ def exercise(screen, record_sale):
 
     screen.tap("trade_confirm", scroll=True)
     screen.find("Сделка записана")
-    screen.find("Продать · SBER", scroll=True)
+    screen.find("Продажа · SBER", scroll=True)
     screen.tap("К портфелю", scroll=False)
     screen.tap("open_holdings", scroll=True)
     screen.find("100 шт.", scroll=True)
     screen.run("shell", "am", "force-stop", APP_ID)
     screen.run("shell", "am", "start", "-n", f"{APP_ID}/.demo.MainActivity")
-    screen.find("Мои активы")
+    screen.find("Основной портфель")
+    screen.tap("open_holdings", scroll=True)
     screen.find("100 шт.", scroll=True)
 
 

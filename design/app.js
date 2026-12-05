@@ -36,7 +36,7 @@ const metric = (label, value, cls = "") => `<div class="metric ${cls}"><span>${l
 const changeClass = (value) => value < 0 ? "loss" : value > 0 ? "gain" : "";
 const groupNames = { stocks: "Акции", funds: "Фонды", crypto: "Криптовалюты" };
 const sberPrompt = "Что изменилось у SBER за последнюю завершённую торговую сессию?";
-const modeNames = { beginner: "Начинающий", pro: "Про" };
+const modeNames = { beginner: "Lite", pro: "Pro" };
 const baseLabels = { RUB: "₽ · Рубль", USD: "$ · Доллар", EUR: "€ · Евро" };
 const marketChoices = { moex: ["Московская биржа", "Обзор · котировки · учебные сделки"], foreign: ["Зарубежные рынки", "Обзор · котировки и сделки недоступны"], crypto: ["Криптовалюты", "Обзор · учебные котировки"] };
 const alerts = {
@@ -116,13 +116,13 @@ function back() {
 
 function appBar(label, { back: previous = false, action = "", brand = false, demo = true } = {}) {
   return `<header class="app-bar">${previous ? iconButton("back", "back", "Назад") : ""}
-    ${brand ? `<span class="brand-mark">${icon("brand", 21)}</span>` : ""}<span class="bar-title">${label}</span>
-    <span class="bar-spacer"></span>${demo ? `<span class="demo-badge"><i></i>${displayKind() === "demo" ? "Демо-данные" : "Учебный"}</span>` : ""}${action}</header>`;
+    ${brand ? `<span class="brand-mark"><img src="assets/clarity_app_mark.svg" width="34" height="34" alt=""></span>` : ""}<span class="bar-title">${label}</span>
+    <span class="bar-spacer"></span>${demo ? `<span class="demo-badge"><i></i>${displayKind() === "demo" ? "Демо-счёт" : "Учебный"}</span>` : ""}${action}</header>`;
 }
 
 const tabInfo = [
   ["portfolio", "wallet", "Портфель"], ["market", "search", "Рынок"],
-  ["chat", "spark", "ИИ-помощник"], ["profile", "user", "Профиль"],
+  ["chat", "spark", "ИИ-чат"], ["profile", "user", "Профиль"],
 ];
 function navigation(active) {
   return `<nav class="bottom-nav" aria-label="Основная навигация">${tabInfo.map(([route, glyph, text]) =>
@@ -159,7 +159,7 @@ function emptyPanel(glyph, heading, copy, cta = "") {
   return `<section class="empty-panel surface"><span class="empty-icon">${icon(glyph, 28)}</span><h2>${heading}</h2><p>${copy}</p>${cta}</section>`;
 }
 function asset(position) {
-  const content = { sber: icon("sber", 24), lkoh: "Л", fund: icon("layers", 20), btc: "₿" };
+  const content = { sber: icon("sber", 24), lkoh: "Л", vtbr: "ВТБ", fund: '<img src="assets/bilby_fund.svg" width="32" height="32" alt="">', btc: "₿", eth: "Ξ" };
   return `<span class="asset ${position.id}" aria-hidden="true">${content[position.id]}</span>`;
 }
 function quoteChange() {
@@ -169,17 +169,17 @@ function quoteChange() {
 function welcome() {
   const mode = displayedMode();
   return screen(`<section class="welcome-art" aria-label="Учебный пример графика">
-      <div class="welcome-mark">${icon("brand", 30)}</div><span class="art-label"><i></i> ДЕМО</span>
+      <div class="welcome-mark"><img src="assets/clarity_app_mark.svg" width="56" height="56" alt=""></div><span class="art-label"><i></i> ДЕМО</span>
       <canvas data-chart="hero" aria-hidden="true"></canvas>
     </section>
-    ${title("ИнвестНавигатор", "Соберите учебный портфель, сравнивайте активы и разбирайте движения рынка.")}
+    ${title("Clarity", "Соберите учебный портфель, сравнивайте активы и разбирайте движения рынка.")}
     ${switcher("Режим интерфейса", "mode", modeNames, mode)}
     <div class="welcome-preview surface">${icon(mode === "pro" ? "candles" : "chart", 26)}
       <div><strong>${mode === "pro" ? "Свечи и объёмы" : "Цены и простые объяснения"}</strong>
       <p>${mode === "pro" ? "OHLC, объём и выбор торгового дня." : "Линейный график и пояснения к цифрам."}</p></div></div>
     <div class="stack actions">
       ${link(state.kind ? "portfolio" : "register", "Продолжить " + icon("forward", 20), "btn primary spread")}
-      ${button("demo", "Попробовать демо", "btn tonal")}
+      ${button("demo", "Открыть демо-портфель", "btn tonal")}
       <div class="two">${link("login", "Войти", "btn outline")}${link("register", "Регистрация", "btn outline")}</div>
     </div>${link("showcase", "Все экраны и состояния " + icon("external", 17), "text-btn showcase-entry")}`,
   { layout: "welcome-layout" });
@@ -243,7 +243,7 @@ function positionLine(position) {
   const amount = positionValue(position);
   const pnl = amount - position.basis;
   return link(position.id === "sber" ? "sber" : "unavailable?asset=" + position.id,
-    `${asset(position)}<span class="row-copy"><strong>${position.name}</strong><span>${position.ticker} · ${number(position.quantity, position.id === "btc" ? 3 : 0)} шт.</span></span>
+    `${asset(position)}<span class="row-copy"><strong>${position.name}</strong><span>${position.ticker} · ${number(position.quantity, position.currency === "USD" ? 3 : 0)} шт.</span></span>
     <span class="row-end"><strong>${money(amount / DEMO.fx[state.base], state.base, state.base === "RUB" ? 0 : 2)}</strong>
     <span class="${changeClass(pnl)}">${signed(pnl / DEMO.fx[state.base], (v) => money(v, state.base, state.base === "RUB" ? 0 : 2))}</span></span>`, "list-row");
 }
@@ -254,7 +254,7 @@ function portfolio() {
   const positions = picked.filter((position) => position.quantity > 0 && (key !== "partial" || position.currency === "RUB"));
   const numbers = portfolioNumbers(positions);
   const share = numbers.total ? totalsShare(numbers) : 0;
-  const header = `<div class="heading-split">${title("Портфель", "Основной")}
+  const header = `<div class="heading-split">${title("Основной портфель")}
     ${link("history", icon("history", 18) + "Сделки", "btn outline deals")}</div>${timestamp()}`;
   return screen(`${header}
     ${scenarioNotice()}
@@ -265,7 +265,7 @@ function portfolio() {
        `<section><div class="section-head section-space"><h2>Позиции</h2><span class="small-label">${positions.length} ${positions.length === 1 ? "инструмент" : positions.length <= 4 ? "инструмента" : "инструментов"}</span></div>
          <div class="surface rows">${positions.map(positionLine).join("")}</div></section>`}
     `,
-  { top: appBar("ИнвестНавигатор", { brand: true }), tab: "portfolio" });
+  { top: appBar("Clarity", { brand: true }), tab: "portfolio" });
 }
 
 function totalsShare(numbers) {
@@ -297,7 +297,7 @@ function market() {
     <div class="search-box">${icon("search", 22)}<input type="search" id="market-query" value="${esc(session.search)}" placeholder="Например, SBER" aria-label="Название или тикер"></div>
     ${switcher("Класс инструмента", "filter", { all: "Все", stocks: "Акции", funds: "Фонды", crypto: "Крипто" }, session.filter, "filter", "filters")}
     ${scenarioNotice()}<div id="market-results">${scenario() === "loading" ? '<div class="skeleton" role="status" aria-label="Загрузка каталога"></div>' : searchResults()}</div>`,
-  { top: appBar("ИнвестНавигатор", { brand: true }), tab: "market" });
+  { top: appBar("Clarity", { brand: true }), tab: "market" });
 }
 
 function unavailable() {
@@ -360,7 +360,7 @@ function sber() {
     ${scenario() === "missing" ? "" : scenarioNotice()}
     ${switcher("Вид графика", "mode", modeNames, mode, "mode", "mode-switch")}
     ${graph(session.period, mode === "pro")}
-    ${link("chat?topic=sber", `<span class="insight-icon">${icon("spark", 22)}</span><span class="row-copy"><strong>Спросить ИИ</strong><span>Что изменилось у SBER за сессию?</span></span>${icon("external", 18)}`, "insight")}
+    ${link("chat?topic=sber", `<span class="insight-icon">${icon("spark", 22)}</span><span class="row-copy"><strong>Спросить ИИ</strong><span>Разобрать график SBER</span></span>${icon("external", 18)}`, "insight")}
     <section class="surface inset quote-source"><h2>Данные и источник</h2><p>Предыдущее закрытие · ${money(DEMO.previousClose, "RUB", 2)}</p>
     <p>Учебная серия SBER · MOEX (Мосбиржа)</p>${timestamp()}</section>`,
     { top: appBar("Инструмент", { back: true }), bottom: footer });
@@ -451,7 +451,7 @@ function historyScreen() {
 }
 
 const starters = {
-  sber: "Почему вырос SBER?", allocation: "Что значит доля акций?", basics: "Как читать график?",
+  sber: "Что произошло с акциями Сбербанка сегодня? Объясни, что показывает график.", allocation: "Что значит доля акций?", basics: "Как читать график?",
 };
 function chatCard() {
   return `<aside class="evidence surface"><div class="evidence-head">${icon("info", 17)}<strong>Источник данных</strong></div>
@@ -468,7 +468,7 @@ function answerContent(message) {
     if (!data) return `<h2>Распределение портфеля</h2><p>Добавьте учебную позицию, чтобы сравнить доли классов активов.</p>`;
     return `<h2>${data.title} · ${data.share} %</h2><p>Это крупнейший класс активов по стоимости${data.partial ? " среди позиций с доступным курсом" : ""}. Изменение цены инструментов этого класса сильнее влияет на общую оценку портфеля.</p><p>Проверьте долю отдельных позиций и свой горизонт инвестирования.</p>`;
   }
-  if (message.topic === "basics") return `<h2>Как читать график SBER</h2><p>Линия показывает цены закрытия. В режиме «Про» свечи добавляют открытие, максимум и минимум, столбцы показывают объём.</p>`;
+  if (message.topic === "basics") return `<h2>Как читать график SBER</h2><p>Линия показывает цены закрытия. В режиме Pro свечи добавляют открытие, максимум и минимум, столбцы показывают объём.</p>`;
   return `<h2>Что доступно в демо</h2><p>Помощник разбирает учебный снимок SBER и распределение портфеля. Выберите один из этих вопросов, чтобы увидеть ответ с данными.</p>`;
 }
 
@@ -477,20 +477,20 @@ function chat() {
   const suggested = [topic, ...Object.keys(starters)].filter((item, i, all) => starters[item] && all.indexOf(item) === i);
   const messages = state.chat.map((message) => `<article class="exchange" id="message-${message.id}">
     <div class="chat-user">${esc(message.text)}</div>
-    <div class="assistant-name"><span class="insight-icon">${icon("spark", 15)}</span> Помощник ИнвестНавигатора</div>
+    <div class="assistant-name"><span class="insight-icon">${icon("spark", 15)}</span> Помощник Clarity</div>
     ${message.status === "offline" ?
       note("Помощник недоступен", "Вопрос сохранён. Попробуйте отправить его ещё раз.", "warn", button("retry-chat:" + message.id, "Повторить", "text-btn")) :
       message.status === "pending" ? '<div class="assistant-message" role="status">Готовим учебный ответ…</div>' :
       `<div class="assistant-message">${answerContent(message)}</div>${message.topic === "sber" || message.topic === "basics" ? chatCard() : ""}`}
   </article>`).join("");
-  return screen(`${title("ИИ-помощник", state.chat.length ? "" : "Задайте вопрос о данных в учебном портфеле.")}
+  return screen(`${title("ИИ-чат", topic === "sber" ? "SBER · MOEX" : topic === "allocation" ? "Основной портфель" : state.chat.length ? "" : "Задайте вопрос о данных в учебном портфеле.")}
     ${messages || `<section class="surface chat-intro"><span class="intro-icon">${icon("spark", 27)}</span><h2>${topic === "sber" ? "Разбор SBER" : topic === "allocation" ? "Разбор портфеля" : "Что разберём?"}</h2>
       <p>В ответах есть цифры и ссылки на учебные источники.</p><div class="stack starters">${suggested.map((key) => button("ask:" + key, starters[key] + icon("forward", 17), "starter", session.pending ? "disabled" : "")).join("")}</div></section>`}
     ${messages && !session.pending ? `<div class="chat-secondary">${suggested.map((key) => button("ask:" + key, starters[key], "chip")).join("")}</div>` : ""}`,
-    { top: appBar(topic ? "Помощник" : "ИнвестНавигатор", { back: Boolean(topic), brand: !topic, action: iconLink("chat-history", "history", "История чата") }),
+    { top: appBar(topic ? "Помощник" : "Clarity", { back: Boolean(topic), brand: !topic, action: iconLink("chat-history", "history", "История чата") }),
       layout: "chat-layout",
       bottom: `<div class="chat-bottom"><form class="composer" data-form="chat"><label class="sr" for="chat-question">Сообщение помощнику</label><textarea rows="1" name="question" id="chat-question" placeholder="Спросите про рынок…"
-      maxlength="300">${esc(session.chatDraft)}</textarea><button class="send" type="submit" aria-label="Отправить сообщение" ${session.pending ? "disabled" : ""}>${icon("send", 22)}</button></form>${navigation("chat")}</div>` });
+      maxlength="300">${esc(session.chatDraft)}</textarea><button class="send" type="submit" aria-label="Отправить сообщение" ${session.pending ? "disabled" : ""}>${icon("send", 22)}</button></form><p class="chat-disclosure">ИИ может ошибаться. Проверяйте данные перед принятием решения.</p>${navigation("chat")}</div>` });
 }
 
 function chatHistory() {
@@ -542,7 +542,7 @@ function revealMessage(id) {
 }
 
 function accountScreen(heading, sub, body) {
-  return screen(`${title(heading, sub)}${body}`, { top: appBar("ИнвестНавигатор", { back: true, demo: false }), layout: "account-layout" });
+  return screen(`${title(heading, sub)}${body}`, { top: appBar("Clarity", { back: true, demo: false }), layout: "account-layout" });
 }
 function passwordField(prefix = "password", label = "Пароль", autocomplete = "current-password") {
   return field(prefix, label, {
@@ -647,7 +647,7 @@ function profile() {
       ${button("retake-risk", `<span class="row-copy"><strong>Отношение к риску</strong><span>${state.risk === null ? "Пройти оценку" : riskProfiles[state.risk][0]}</span></span>${icon("chevron", 18)}`, "list-row")}
       ${link("reset-demo", `<span class="row-copy"><strong>Сбросить демо</strong><span>Восстановить начальные позиции</span></span>${icon("chevron", 18)}`, "list-row")}
     </div>${link("welcome", "На экран приветствия", "text-btn")}`,
-    { top: appBar("ИнвестНавигатор", { brand: true }), tab: "profile" });
+    { top: appBar("Clarity", { brand: true }), tab: "profile" });
 }
 
 function editName() {
@@ -656,7 +656,7 @@ function editName() {
 }
 function resetDemoScreen() {
   return screen(`${title("Сбросить демо?")}
-    ${note("Будут восстановлены 4 начальные позиции", "Учебные сделки и история чата будут очищены.", "warn")}
+    ${note(`Позиций в стартовом портфеле — ${DEMO.positions.length}`, "Учебные сделки и история чата будут очищены.", "warn")}
     <div class="stack">${button("reset-demo", "Сбросить демо", "btn primary")}${button("back", "Отмена", "btn outline")}</div>`,
     { top: appBar("Профиль", { back: true }) });
 }
@@ -665,8 +665,8 @@ function showcase() {
   const groups = [
     ["Сценарии от входа", [["welcome?flow=demo", "Демонстрация портфеля"], ["welcome?flow=account", "Создание учебного профиля"]]],
     ["Экраны", [
-      ["portfolio?preset=demo", "Портфель · демо"], ["sber?preset=demo&mode=beginner", "SBER · Начинающий"],
-      ["sber?preset=demo&mode=pro&theme=dark", "SBER · Про, тёмная тема"], ["trade?preset=demo", "Продажа SBER"],
+      ["portfolio?preset=demo", "Портфель · демо"], ["sber?preset=demo&mode=beginner", "SBER · Lite"],
+      ["sber?preset=demo&mode=pro&theme=dark", "SBER · Pro, тёмная тема"], ["trade?preset=demo", "Продажа SBER"],
       ["chat?preset=demo&topic=sber", "Помощник · разбор SBER"], ["profile?preset=demo", "Профиль"],
       ["portfolio?preset=empty", "Пустой портфель"], ["history?preset=empty", "Пустая история"],
     ]],
@@ -684,7 +684,7 @@ function showcase() {
     ${link("compare", "Сравнить варианты компоновки " + icon("forward", 20), "btn primary spread full")}
     ${groups.map(([heading, routes]) => `<section><div class="section-head section-space"><h2>${heading}</h2></div>
     <div class="surface rows">${routes.map(([route, label]) => link(route, `<span>${label}</span>${icon("chevron", 17)}`, "list-row")).join("")}</div></section>`).join("")}`,
-  { top: appBar("ИнвестНавигатор", { back: true, demo: false }) });
+  { top: appBar("Clarity", { back: true, demo: false }) });
 }
 
 function compare() {
@@ -777,7 +777,7 @@ function render(reason = "update") {
   const { top: header, body, bottom, layout } = screens[session.route]();
   root.innerHTML = `${header}<main id="content" class="${layout}" tabindex="-1">${body}</main>${bottom}`;
   root.dataset.screen = session.route;
-  document.title = session.route === "welcome" ? "ИнвестНавигатор" : `${one("h1")?.textContent || ""} · ИнвестНавигатор`;
+  document.title = session.route === "welcome" ? "Clarity" : `${one("h1")?.textContent || ""} · Clarity`;
   if (reason === "update") {
     one("main").scrollTop = top;
     const escaped = key ? CSS.escape(key) : "";
@@ -910,7 +910,12 @@ function routeClick(event) {
   if (target.dataset.route) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
     event.preventDefault();
-    go(target.dataset.route);
+    const route = target.dataset.route;
+    go(route);
+    if (route.startsWith("chat?topic=")) {
+      const topic = session.params.get("topic");
+      if (Object.hasOwn(starters, topic)) ask(starters[topic], topic);
+    }
     return;
   }
   const [action, value] = target.dataset.act.split(":");
