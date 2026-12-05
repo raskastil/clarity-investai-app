@@ -129,7 +129,7 @@ def exercise(screen, record_sale):
 
     screen.tap("trade_confirm", scroll=True)
     screen.find("Сделка записана")
-    screen.find("Продать · SBER", scroll=True)
+    screen.find("Продажа · SBER", scroll=True)
     screen.tap("К портфелю", scroll=False)
     screen.tap("open_holdings", scroll=True)
     screen.find("100 шт.", scroll=True)

@@ -243,6 +243,7 @@ internal fun InstrumentScreen(
                 HorizontalDivider()
                 SectionTitle(R.string.feature_chart)
                 ChartRangePicker(display)
+                ChartModePicker(pro, display)
                 ChartStatus(result, retryChart)
                 val series = result.value
                 if (series != null && series.candles.isNotEmpty()) {
