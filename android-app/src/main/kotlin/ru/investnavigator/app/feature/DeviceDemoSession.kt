@@ -73,7 +73,7 @@ internal class DeviceDemoSession(
     }
     override suspend fun overview() = current().ledger().overview()
     override suspend fun positions() = current().ledger().positions()
-    override suspend fun transactions() = current().ledger().transactions.sortedByDescending { it.timestamp.toInstant() }
+    override suspend fun transactions() = current().ledger().transactions.asReversed().sortedByDescending { it.timestamp.toInstant() }
 
     override suspend fun trade(request: TransactionRequest): Transaction {
         lateinit var receipt: Transaction

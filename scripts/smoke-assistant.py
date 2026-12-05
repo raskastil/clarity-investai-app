@@ -45,7 +45,11 @@ def main():
     if args.demo:
         token = post("/v1/demo/sessions", {"mode": "BEGINNER"})["accessToken"]
     else:
-        token = os.environ.get("CLARITY_SMOKE_ACCESS_TOKEN") or getpass.getpass("Токен тестового аккаунта Clarity: ")
+        token = os.environ.get("CLARITY_SMOKE_ACCESS_TOKEN")
+        if not token:
+            if not sys.stdin.isatty():
+                parser.error("В автоматическом запуске передайте CLARITY_SMOKE_ACCESS_TOKEN из хранилища секретов.")
+            token = getpass.getpass("Токен тестового аккаунта Clarity: ")
         if not token.strip():
             parser.error("Требуется токен тестового аккаунта.")
     conversation = str(uuid.uuid4())

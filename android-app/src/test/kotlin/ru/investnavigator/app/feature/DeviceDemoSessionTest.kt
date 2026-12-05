@@ -81,6 +81,7 @@ class DeviceDemoSessionTest {
         assertTrue(restored.ranking().rows.last().viewer)
         val buy = sale.copy(id = UUID.randomUUID(), quantity = "10", side = TradeSide.BUY)
         restored.trade(buy)
+        assertEquals(buy.id, restored.transactions().first().id)
         assertEquals("100", restored.positions().single { it.instrument.id == sber }.quantity)
         assertEquals(1, restored.ranking().viewer.sales)
     }
