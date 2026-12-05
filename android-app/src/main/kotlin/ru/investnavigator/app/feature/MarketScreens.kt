@@ -244,22 +244,18 @@ internal fun InstrumentScreen(
                 SectionTitle(R.string.feature_chart)
                 ChartRangePicker(display)
                 ChartModePicker(pro, display)
-                ChartStatus(result, retryChart)
                 val series = result.value
-                if (series != null && series.candles.isNotEmpty()) {
-                    PriceChart(series, pro, dark, display, Modifier.fillMaxWidth().height(220.dp))
-                } else if (series != null) {
-                    ChartSource(series, display.range)
-                } else Spacer(Modifier.height(80.dp))
+                ChartFrame(result, pro, dark, display, retryChart, Modifier.fillMaxWidth().height(220.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (onOpenFullChart != null) ChartControl(R.string.feature_full_chart, "open_full_chart", onOpenFullChart,
                         icon = R.drawable.ic_clarity_chart)
                     if (onOpenDepth != null) ChartControl(R.string.feature_market_depth, "open_market_depth", onOpenDepth,
                         icon = R.drawable.ic_clarity_order_book)
                 }
-                if (series != null && series.candles.isNotEmpty()) {
+                if (series != null) {
                     ChartSource(series, display.range)
-                    ChartReadout(series.candles[display.selectedIndex(series.candles)], series.currency, pro)
+                    if (series.candles.isNotEmpty()) ChartReadout(series.candles[display.selectedIndex(series.candles)],
+                        series.currency, pro)
                 }
                 HorizontalDivider()
                 SectionTitle(if (instrument.kind == InstrumentKind.STOCK) R.string.clarity_screen_news_issuer
@@ -417,10 +413,9 @@ internal fun FullChartScreen(id: String, state: FeatureState, model: FeatureView
             }
             ChartRangePicker(display)
             ChartModePicker(pro, display)
-            ChartStatus(result, retryChart)
+            ChartFrame(result, pro, dark, display, retryChart, Modifier.fillMaxWidth().height(chartHeight))
             result.value?.let { series ->
                 if (series.candles.isNotEmpty()) {
-                    PriceChart(series, pro, dark, display, Modifier.fillMaxWidth().height(chartHeight))
                     ChartDetails(series, pro, display)
                     ChartOverlays(series, pro, display)
                 }
@@ -491,12 +486,22 @@ private fun ChartControl(label: Int, tag: String, onClick: () -> Unit, selected:
 }
 
 @Composable
-private fun ChartStatus(result: ResultState<CandleSeries>, retry: () -> Unit) {
-    if (result.loading && result.value == null) LoadingMark()
-    if (result.error != null && result.value != null) {
-        Text(stringResource(R.string.feature_chart_refresh_failed), style = MaterialTheme.typography.bodySmall)
+private fun ChartFrame(result: ResultState<CandleSeries>, pro: Boolean, dark: Boolean, display: ChartDisplayState,
+    retry: () -> Unit, modifier: Modifier) {
+    val series = result.value
+    val hasData = series != null && series.candles.isNotEmpty()
+    Box(modifier.background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
+        when {
+            series != null && hasData -> PriceChart(series, pro, dark, display, Modifier.fillMaxSize())
+            result.error != null -> ErrorLine(result.error, retry)
+            series == null -> LoadingMark()
+            else -> Text(stringResource(R.string.feature_chart_empty))
+        }
     }
-    ErrorLine(result.error, retry)
+    if (hasData && result.error != null) {
+        Text(stringResource(R.string.feature_chart_refresh_failed), style = MaterialTheme.typography.bodySmall)
+        ErrorLine(result.error, retry)
+    }
 }
 
 @Composable
@@ -508,9 +513,7 @@ private fun ChartSource(series: CandleSeries, range: ChartRange) {
         CandleInterval.FIFTEEN_MINUTES -> R.string.feature_interval_quarter_hour
     }
     Text(stringResource(intervalLabel), style = MaterialTheme.typography.bodySmall)
-    if (series.candles.isEmpty()) {
-        Text(stringResource(R.string.feature_chart_empty))
-    } else if (range == ChartRange.DAY && series.interval == CandleInterval.DAY) {
+    if (series.candles.isNotEmpty() && range == ChartRange.DAY && series.interval == CandleInterval.DAY) {
         Text(stringResource(R.string.clarity_screen_chart_daily_fallback), style = MaterialTheme.typography.bodySmall)
     }
 }
