@@ -360,7 +360,7 @@ function sber() {
     ${scenario() === "missing" ? "" : scenarioNotice()}
     ${switcher("Вид графика", "mode", modeNames, mode, "mode", "mode-switch")}
     ${graph(session.period, mode === "pro")}
-    ${link("chat?topic=sber", `<span class="insight-icon">${icon("spark", 22)}</span><span class="row-copy"><strong>Спросить ИИ</strong><span>Что изменилось у SBER за сессию?</span></span>${icon("external", 18)}`, "insight")}
+    ${link("chat?topic=sber", `<span class="insight-icon">${icon("spark", 22)}</span><span class="row-copy"><strong>Спросить ИИ</strong><span>Разобрать график SBER</span></span>${icon("external", 18)}`, "insight")}
     <section class="surface inset quote-source"><h2>Данные и источник</h2><p>Предыдущее закрытие · ${money(DEMO.previousClose, "RUB", 2)}</p>
     <p>Учебная серия SBER · MOEX (Мосбиржа)</p>${timestamp()}</section>`,
     { top: appBar("Инструмент", { back: true }), bottom: footer });
@@ -451,7 +451,7 @@ function historyScreen() {
 }
 
 const starters = {
-  sber: "Почему вырос SBER?", allocation: "Что значит доля акций?", basics: "Как читать график?",
+  sber: "Что произошло с акциями Сбербанка сегодня? Объясни, что показывает график.", allocation: "Что значит доля акций?", basics: "Как читать график?",
 };
 function chatCard() {
   return `<aside class="evidence surface"><div class="evidence-head">${icon("info", 17)}<strong>Источник данных</strong></div>
@@ -483,7 +483,7 @@ function chat() {
       message.status === "pending" ? '<div class="assistant-message" role="status">Готовим учебный ответ…</div>' :
       `<div class="assistant-message">${answerContent(message)}</div>${message.topic === "sber" || message.topic === "basics" ? chatCard() : ""}`}
   </article>`).join("");
-  return screen(`${title("ИИ-помощник", state.chat.length ? "" : "Задайте вопрос о данных в учебном портфеле.")}
+  return screen(`${title("ИИ-чат", topic === "sber" ? "SBER · MOEX" : topic === "allocation" ? "Основной портфель" : state.chat.length ? "" : "Задайте вопрос о данных в учебном портфеле.")}
     ${messages || `<section class="surface chat-intro"><span class="intro-icon">${icon("spark", 27)}</span><h2>${topic === "sber" ? "Разбор SBER" : topic === "allocation" ? "Разбор портфеля" : "Что разберём?"}</h2>
       <p>В ответах есть цифры и ссылки на учебные источники.</p><div class="stack starters">${suggested.map((key) => button("ask:" + key, starters[key] + icon("forward", 17), "starter", session.pending ? "disabled" : "")).join("")}</div></section>`}
     ${messages && !session.pending ? `<div class="chat-secondary">${suggested.map((key) => button("ask:" + key, starters[key], "chip")).join("")}</div>` : ""}`,
@@ -656,7 +656,7 @@ function editName() {
 }
 function resetDemoScreen() {
   return screen(`${title("Сбросить демо?")}
-    ${note("Будут восстановлены 4 начальные позиции", "Учебные сделки и история чата будут очищены.", "warn")}
+    ${note(`Позиций в стартовом портфеле — ${DEMO.positions.length}`, "Учебные сделки и история чата будут очищены.", "warn")}
     <div class="stack">${button("reset-demo", "Сбросить демо", "btn primary")}${button("back", "Отмена", "btn outline")}</div>`,
     { top: appBar("Профиль", { back: true }) });
 }
@@ -910,7 +910,12 @@ function routeClick(event) {
   if (target.dataset.route) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
     event.preventDefault();
-    go(target.dataset.route);
+    const route = target.dataset.route;
+    go(route);
+    if (route.startsWith("chat?topic=")) {
+      const topic = session.params.get("topic");
+      if (Object.hasOwn(starters, topic)) ask(starters[topic], topic);
+    }
     return;
   }
   const [action, value] = target.dataset.act.split(":");
