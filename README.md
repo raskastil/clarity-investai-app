@@ -13,18 +13,18 @@ Clarity помогает начинающему инвестору понять,
 
 ## Галерея Android
 
-Опубликованные экраны учебной сборки. Каждый снимок открывается в полном размере.
+Снимки сделаны в Clarity 0.2.0 на Android-эмуляторе с учебным счётом. Каждый снимок открывается в полном размере.
 
 <table>
   <tr>
-    <td align="center"><a href="docs/screenshots/onboarding.png"><img src="docs/screenshots/onboarding.png" width="240" alt="Выбор опыта и режима"></a><br>Выбор опыта и режима</td>
-    <td align="center"><a href="docs/screenshots/portfolio.png"><img src="docs/screenshots/portfolio.png" width="240" alt="Учебный портфель"></a><br>Учебный портфель</td>
-    <td align="center"><a href="docs/screenshots/chart.png"><img src="docs/screenshots/chart.png" width="240" alt="Полный график инструмента"></a><br>Полный график инструмента</td>
+    <td align="center"><a href="docs/screenshots/onboarding.png"><img src="docs/screenshots/onboarding.png" width="240" alt="Выбор Pro в онбординге. Под переключателем видны учебные свечи и аналитика."></a><br>Выбор режима Pro</td>
+    <td align="center"><a href="docs/screenshots/portfolio.png"><img src="docs/screenshots/portfolio.png" width="240" alt="Демо-счёт Lite на 248 500 ₽ с распределением стоимости по типам активов."></a><br>Портфель Lite</td>
+    <td align="center"><a href="docs/screenshots/chart.png"><img src="docs/screenshots/chart.png" width="240" alt="Полный график SBER в тёмном Pro с выбранным периодом, свечами и объёмом."></a><br>Свечной график SBER</td>
   </tr>
   <tr>
-    <td align="center"><a href="docs/screenshots/market-depth.png"><img src="docs/screenshots/market-depth.png" width="240" alt="Учебный биржевой стакан"></a><br>Учебный биржевой стакан</td>
-    <td align="center"><a href="docs/screenshots/chat.png"><img src="docs/screenshots/chat.png" width="240" alt="Разбор инструмента в чате"></a><br>Разбор инструмента в чате</td>
-    <td align="center"><a href="docs/screenshots/sale-receipt.png"><img src="docs/screenshots/sale-receipt.png" width="240" alt="Результат учебной продажи"></a><br>Результат учебной продажи</td>
+    <td align="center"><a href="docs/screenshots/market-depth.png"><img src="docs/screenshots/market-depth.png" width="240" alt="Учебный стакан SBER с продажами и покупками, спредом и временем наблюдения."></a><br>Учебный стакан SBER</td>
+    <td align="center"><a href="docs/screenshots/chat.png"><img src="docs/screenshots/chat.png" width="240" alt="Разбор графика SBER на MOEX со встроенным ответом и полем ввода."></a><br>Вопрос о SBER</td>
+    <td align="center"><a href="docs/screenshots/sale-receipt.png"><img src="docs/screenshots/sale-receipt.png" width="240" alt="Продажа 20 акций SBER по 260 ₽. Выручка 5 200 ₽ и реализованный результат +400 ₽."></a><br>Квитанция о продаже</td>
   </tr>
 </table>
 
