@@ -175,7 +175,7 @@ class AssistantProviderTest {
         val invalid = AssistantProviderConfig(AssistantProviderMode.OPENAI_COMPATIBLE, "http://example.invalid/v1", "test").createProvider()
         assertEquals(AssistantProviderStatus.MISCONFIGURED, invalid.modeStatus.status)
         val remote = AssistantProviderConfig(AssistantProviderMode.OPENAI_COMPATIBLE, "https://example.invalid/v1", "test").createProvider()
-        assertEquals(AssistantProviderStatus.CONFIGURED, remote.modeStatus.status)
+        assertEquals(AssistantProviderStatus.MISCONFIGURED, remote.modeStatus.status)
     }
 
     @Test

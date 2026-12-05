@@ -45,6 +45,7 @@ internal data class FeatureState(
     val catalog: ResultState<Catalog> = ResultState(),
     val ledger: ResultState<List<Transaction>> = ResultState(),
     val risk: ResultState<RiskProfile> = ResultState(),
+    val ranking: ResultState<MonthlyRanking> = ResultState(),
     val instruments: Map<String, ResultState<InstrumentData>> = emptyMap(),
     val charts: Map<ChartKey, ResultState<CandleSeries>> = emptyMap(),
     val marketDepth: Map<String, ResultState<MarketDepth>> = emptyMap(),
@@ -431,6 +432,15 @@ internal class FeatureViewModel(
     fun ledger(force: Boolean = false) = load("ledger", force, FeatureState::ledger,
         { s, result -> s.copy(ledger = result) }, repo::transactions)
 
+    fun ranking(force: Boolean = false) = load("ranking", force, FeatureState::ranking,
+        { s, result -> s.copy(ranking = result) }, repo::ranking)
+
+    fun rankingParticipation(alias: String?) = action {
+        val updated = repo.rankingParticipation(alias)
+        loads.remove("ranking")?.cancel()
+        mutable.update { it.copy(ranking = ResultState(value = updated)) }
+    }
+
     fun risk(force: Boolean = false) = load("risk", force, FeatureState::risk,
         { s, result -> s.copy(risk = result) }) {
         try {
@@ -559,6 +569,7 @@ internal class FeatureViewModel(
         mutable.update { it.copy(pendingTrade = null) }
         portfolio(true)
         ledger(true)
+        ranking(true)
         done(transaction.id)
     }
 

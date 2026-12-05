@@ -57,7 +57,8 @@ class AssistantProviderConfig(
         }
         val endpoint = endpoint()
         if (endpoint == null || model == null || !MODEL.matches(model) || timeoutMillis !in 100..2_000 ||
-            apiKey?.let { it.length > 4_096 || it.any(Char::isISOControl) } == true
+            (mode == AssistantProviderMode.OPENAI_COMPATIBLE && apiKey.isNullOrBlank()) ||
+            apiKey?.let { it.length > 4_096 || it.any { char -> char.code !in 33..126 } } == true
         ) {
             return InactiveProvider(AssistantModeStatus(mode, AssistantProviderStatus.MISCONFIGURED))
         }

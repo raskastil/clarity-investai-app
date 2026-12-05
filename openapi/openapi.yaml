@@ -443,6 +443,38 @@ paths:
           $ref: '#/components/responses/Error401'
         default:
           $ref: '#/components/responses/ApiError'
+  /v1/me/monthly-ranking:
+    get:
+      tags: [Profiles]
+      operationId: getMonthlyRanking
+      responses:
+        '200':
+          description: Личная статистика и открытые строки рейтинга.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MonthlyRanking'
+        default:
+          $ref: '#/components/responses/ApiError'
+  /v1/me/ranking-participation:
+    put:
+      tags: [Profiles]
+      operationId: setRankingParticipation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RankingParticipation'
+      responses:
+        '200':
+          description: Личная статистика и открытые строки рейтинга.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MonthlyRanking'
+        default:
+          $ref: '#/components/responses/ApiError'
   /v1/me/onboarding:
     get:
       tags:
@@ -1474,6 +1506,41 @@ components:
           type: string
           format: uuid
           example: 4d9978b9-ff4a-4507-b15b-b7fe171a17ff
+    RankingParticipation:
+      type: object
+      additionalProperties: false
+      description: Публичный псевдоним включает участие. Пустой объект или null в поле alias выключает участие.
+      properties:
+        alias: {type: string, nullable: true, minLength: 2, maxLength: 24}
+    MonthlyResult:
+      type: object
+      required: [sales, proceedsRub, realizedRub]
+      properties:
+        sales: {type: integer}
+        proceedsRub: {type: string}
+        realizedRub: {type: string}
+        returnPercent: {type: string, nullable: true}
+        rank: {type: integer, nullable: true}
+    RankingRow:
+      type: object
+      required: [rank, alias, sales, returnPercent, viewer]
+      properties:
+        rank: {type: integer}
+        alias: {type: string}
+        sales: {type: integer}
+        returnPercent: {type: string}
+        viewer: {type: boolean}
+    MonthlyRanking:
+      type: object
+      required: [month, demo, viewer, rows]
+      properties:
+        month: {type: string, description: Календарный месяц YYYY-MM по Москве}
+        demo: {type: boolean}
+        viewer: {$ref: '#/components/schemas/MonthlyResult'}
+        rows:
+          type: array
+          items: {$ref: '#/components/schemas/RankingRow'}
+        publicAlias: {type: string, nullable: true}
     Health:
       type: object
       required:
