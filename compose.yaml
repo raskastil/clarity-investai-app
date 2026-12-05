@@ -41,7 +41,7 @@ services:
       INVEST_SMTP_USER:
       INVEST_SMTP_PASSWORD:
     ports:
-      - "127.0.0.1:18080:8080"
+      - "${CLARITY_API_BIND:-127.0.0.1}:${CLARITY_API_PORT:-18080}:8080"
     depends_on:
       postgres:
         condition: service_healthy

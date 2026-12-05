@@ -1,10 +1,45 @@
+import java.net.URI
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
+
 plugins {
     id("com.android.application")
     kotlin("android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val demoApiUrl = providers.gradleProperty("demoApiUrl").orElse("http://10.0.2.2:18080/")
+fun checkedApiUrl(value: String, debug: Boolean): URI {
+    val uri = URI(value)
+    require(uri.host != null && uri.userInfo == null && uri.rawQuery == null && uri.rawFragment == null &&
+        uri.port in -1..65535 && uri.port != 0 && value.endsWith('/') &&
+        !value.contains('"') && !value.contains('\\')) { "Некорректный базовый адрес API" }
+    if (uri.scheme == "https") return uri
+    val octets = uri.host.split('.').mapNotNull { it.toIntOrNull()?.takeIf { value -> value in 0..255 } }
+    val privateHost = uri.host.count { it == '.' } == 3 && octets.size == 4 && (octets[0] == 10 || octets[0] == 192 && octets[1] == 168 ||
+        octets[0] == 172 && octets[1] in 16..31 || uri.host == "127.0.0.1")
+    require(debug && uri.scheme == "http" && privateHost && uri.port > 0) {
+        "Для сервера требуется HTTPS. В debug допустим HTTP на локальном IPv4 с указанным портом."
+    }
+    return uri
+}
+
+val debugApi = checkedApiUrl(providers.gradleProperty("demoApiUrl").getOrElse("http://10.0.2.2:18080/"), true)
+val hostedApi = providers.gradleProperty("hostedApiUrl").orNull?.let { checkedApiUrl(it, false) }
+
+abstract class DebugNetworkConfig : DefaultTask() {
+    @get:Input abstract val httpHost: Property<String>
+    @get:OutputDirectory abstract val destination: DirectoryProperty
+
+    @TaskAction fun generate() {
+        val host = httpHost.get()
+        val exception = if (host.isEmpty()) "" else
+            "<domain-config cleartextTrafficPermitted=\"true\"><domain includeSubdomains=\"false\">$host</domain></domain-config>"
+        val xml = destination.file("xml/network_security_config.xml").get().asFile
+        xml.parentFile.mkdirs()
+        xml.writeText("<network-security-config><base-config cleartextTrafficPermitted=\"false\"/>$exception</network-security-config>")
+    }
+}
 
 android {
     namespace = "ru.investnavigator.app"
@@ -14,15 +49,13 @@ android {
         applicationId = "ru.investnavigator.app"
         minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
-        val url = demoApiUrl.get()
-        val loopbackUrl = Regex("""http://(?:10\.0\.2\.2|127\.0\.0\.1):([1-9][0-9]{0,4})/""")
-        val port = loopbackUrl.matchEntire(url)?.groupValues?.get(1)?.toInt()
-        require(port != null && port <= 65535) {
-            "demoApiUrl must be an HTTP URL on 10.0.2.2 or 127.0.0.1 with an explicit port and trailing slash"
-        }
-        buildConfigField("String", "DEMO_API_URL", "\"$url\"")
+        versionCode = 2
+        versionName = "0.2.0"
+    }
+
+    buildTypes {
+        debug { buildConfigField("String", "DEMO_API_URL", "\"${debugApi.toASCIIString()}\"") }
+        release { buildConfigField("String", "DEMO_API_URL", "\"${hostedApi?.toASCIIString().orEmpty()}\"") }
     }
 
     buildFeatures {
@@ -34,6 +67,18 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { variant ->
+    val config = tasks.register<DebugNetworkConfig>("generateClarityDebugNetworkConfig") {
+        httpHost.set(if (debugApi.scheme == "http") debugApi.host else "")
+        destination.set(layout.buildDirectory.dir("generated/clarity/debug/res"))
+    }
+    variant.sources.res?.addGeneratedSourceDirectory(config, DebugNetworkConfig::destination)
+}
+
+tasks.matching { it.name == "packageRelease" || it.name == "bundleRelease" }.configureEach {
+    doFirst { require(hostedApi != null) { "Укажите -PhostedApiUrl=https://имя-сервера/ для выпуска APK" } }
 }
 
 kotlin.jvmToolchain(17)
