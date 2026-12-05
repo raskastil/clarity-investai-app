@@ -391,3 +391,5 @@ dd { font-weight: 730; text-align: end; }
   .legend { gap: 7px; }
 }
 @media (prefers-reduced-motion: reduce) { :root { --motion: 0ms; } }
+
+.chat-disclosure { margin: 4px 16px 8px; text-align: center; font-size: .82rem; }
