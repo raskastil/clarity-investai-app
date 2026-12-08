@@ -233,7 +233,8 @@ internal class RetrofitFeatureRepository(
     override suspend fun candles(id: String, interval: CandleInterval) =
         authorized { it.createService(MarketApi::class.java).getInstrumentCandles(id, interval.toApi()) }.toPresentation()
     override suspend fun marketDepth(id: String): MarketDepth {
-        val result = authorized { it.createService(MarketApi::class.java).getInstrumentOrderBook(id) }
+        val result = authorized { it.createService(MarketApi::class.java).getInstrumentOrderBook(id, 20) }
+        if (result.instrumentId != id) throw FeatureFailure(502)
         val snapshot = result.snapshot?.takeIf { result.availability == OrderBookAvailability.AVAILABLE }?.let {
             DepthSnapshot(it.symbol, it.baseAsset, it.quoteAsset, DepthSource.valueOf(it.source.name), it.observedAt,
                 FreshnessStatus.valueOf(it.freshness.name), it.bids.map { level -> DepthLevel(level.price, level.quantity) },

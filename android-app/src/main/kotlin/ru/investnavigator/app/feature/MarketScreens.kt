@@ -279,13 +279,18 @@ internal fun InstrumentScreen(
             }
         }
         if (state.instruments[id]?.value != null) {
-            Surface(color = MaterialTheme.colorScheme.surface) {
-                Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-                    TradeActions(state.capabilities?.portfolioWrites != false && !state.busy, trade)
-                    if (state.capabilities?.portfolioWrites == false) {
-                        Text(stringResource(R.string.feature_trades_unavailable), style = MaterialTheme.typography.bodySmall)
-                    }
-                }
+            TradeFooter(state, trade)
+        }
+    }
+}
+
+@Composable
+private fun TradeFooter(state: FeatureState, trade: (TradeSide) -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+            TradeActions(state.capabilities?.portfolioWrites != false && !state.busy, trade)
+            if (state.capabilities?.portfolioWrites == false) {
+                Text(stringResource(R.string.feature_trades_unavailable), style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -393,7 +398,11 @@ private fun WatchChart(model: FeatureViewModel, chart: ChartKey, owner: UUID?): 
 }
 
 @Composable
-internal fun FullChartScreen(id: String, state: FeatureState, model: FeatureViewModel, dark: Boolean, back: () -> Unit) {
+internal fun FullChartScreen(
+    id: String, state: FeatureState, model: FeatureViewModel, dark: Boolean, back: () -> Unit,
+    trade: (TradeSide) -> Unit, ask: (ChartRange) -> Unit,
+) {
+    var showAdvice by rememberSaveable(id) { mutableStateOf(false) }
     val display = model.chartDisplay(id)
     val chart = ChartKey(id, display.range)
     val result = state.charts[chart] ?: ResultState()
@@ -402,29 +411,43 @@ internal fun FullChartScreen(id: String, state: FeatureState, model: FeatureView
     val symbol = state.instruments[id]?.value?.instrument?.symbol ?: id.substringAfterLast(':')
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val chartHeight = (maxHeight * .48f).coerceIn(220.dp, 440.dp)
-        FeatureColumn(R.string.feature_full_chart, "full_chart_screen", back, compactHeader = true) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(symbol, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold)
-                state.instruments[id]?.value?.quote?.value?.price?.let {
-                    Text(moneyText(it), style = MaterialTheme.typography.titleLarge.clarityNumbers())
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            FeatureColumn(R.string.feature_full_chart, "full_chart_screen", back, Modifier.weight(1f), compactHeader = true,
+                titleAction = {
+                    TextButton(onClick = { showAdvice = true }, modifier = Modifier.testTag("chart_recommendations")) {
+                        Text(stringResource(R.string.advice_open))
+                    }
+                },
+            ) {
+                ActionStatus(state)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(symbol, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold)
+                    state.instruments[id]?.value?.quote?.value?.price?.let {
+                        Text(moneyText(it), style = MaterialTheme.typography.titleLarge.clarityNumbers())
+                    }
+                }
+                ChartRangePicker(display)
+                ChartModePicker(pro, display)
+                ChartFrame(result, pro, dark, display, retryChart, Modifier.fillMaxWidth().height(chartHeight))
+                result.value?.let { series ->
+                    if (series.candles.isNotEmpty()) {
+                        ChartDetails(series, pro, display)
+                        ChartOverlays(series, pro, display)
+                    }
+                    ChartSource(series, display.range)
+                    if (!pro && series.candles.isNotEmpty()) Text(stringResource(R.string.market_chart_gestures),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
             }
-            ChartRangePicker(display)
-            ChartModePicker(pro, display)
-            ChartFrame(result, pro, dark, display, retryChart, Modifier.fillMaxWidth().height(chartHeight))
-            result.value?.let { series ->
-                if (series.candles.isNotEmpty()) {
-                    ChartDetails(series, pro, display)
-                    ChartOverlays(series, pro, display)
-                }
-                ChartSource(series, display.range)
-                if (!pro && series.candles.isNotEmpty()) Text(stringResource(R.string.market_chart_gestures),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            }
+            if (state.instruments[id]?.value != null) TradeFooter(state, trade)
         }
     }
+    if (showAdvice) InstrumentRecommendationPanel(id, display.range, state, { showAdvice = false }, {
+        showAdvice = false
+        ask(display.range)
+    })
 }
 
 @OptIn(ExperimentalLayoutApi::class)

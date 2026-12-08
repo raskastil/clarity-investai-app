@@ -89,6 +89,32 @@ class DeviceDemoSessionTest {
     }
 
     @Test
+    fun dashboardReevaluatesTheSeedAfterAConfirmedSaleAndBuy() = runTest {
+        val vault = DemoVault()
+        val remote = object : FeatureRepository by unsupportedRepository() {
+            override suspend fun restore(): Pair<Credentials, Profile>? = null
+            override suspend fun capabilities(): Capabilities = throw java.io.IOException()
+        }
+        val model = FeatureViewModel(OfflineAwareRepository(remote, session(), vault), TestFeatureStorage(), vault,
+            CoroutineScope(Dispatchers.Unconfined))
+        model.skipSetup(SetupDraft())
+        model.portfolio()
+        val original = checkNotNull(model.state.value.recommendation)
+        assertTrue(original.finding.contains("ВТБ занимает 49,22 %"))
+        model.refreshRecommendations()
+        assertTrue(model.state.value.sameRecommendationSnapshot)
+        assertSame(original, model.state.value.recommendation)
+
+        val sale = TransactionRequest(UUID.randomUUID(), sber, TradeSide.SELL, "20", Money("260", "RUB"), Money("0", "RUB"))
+        model.submitTrade(sale) {}
+        val afterSale = checkNotNull(model.state.value.recommendation)
+        assertTrue(afterSale.finding.contains("ВТБ занимает 50,27 %"))
+        assertFalse(model.state.value.sameRecommendationSnapshot)
+        model.submitTrade(sale.copy(id = UUID.randomUUID(), side = TradeSide.BUY)) {}
+        assertEquals(original.finding, model.state.value.recommendation?.finding)
+    }
+
+    @Test
     fun chartAndDepthObserveTheAdvancingSyntheticFixture() = runTest {
         val app = session()
         app.open(ExperienceMode.PRO)

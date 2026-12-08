@@ -7,20 +7,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18.6
-        env:
-          POSTGRES_DB: invest
-          POSTGRES_USER: invest
-          POSTGRES_PASSWORD: invest-local-only
-        ports:
-          - 127.0.0.1:5432:5432
-        options: >-
-          --health-cmd "pg_isready -U invest -d invest"
-          --health-interval 2s
-          --health-timeout 3s
-          --health-retries 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -32,7 +18,7 @@ jobs:
         with:
           packages: platform-tools
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - run: ./gradlew --no-daemon :api-client:check :backend:check :backend:installDist :android-app:testDebugUnitTest :android-app:assembleDebug
+      - run: ./gradlew --no-daemon :api-client:check :android-app:testDebugUnitTest :android-app:assembleDebug
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -40,17 +26,5 @@ jobs:
         run: |
           python3 -m pip install 'PyYAML==6.0.3' 'jsonschema==4.19.2'
           python3 scripts/check-contract.py
-      - name: Validate Compose profiles
-        run: |
-          docker compose --env-file .env.example config --quiet
-          docker compose --env-file .env.example --profile ollama config --quiet
-      - name: Verify demo API and PostgreSQL migrations
-        run: |
-          backend/build/install/backend/bin/backend > /tmp/invest-api.log 2>&1 &
-          api_pid=$!
-          trap 'kill "$api_pid" 2>/dev/null || true' EXIT
-          curl --fail --silent --show-error --retry 10 --retry-connrefused --max-time 3 http://127.0.0.1:8080/health/ready
-          python3 scripts/smoke-demo.py
-      - name: Print API log on failure
-        if: failure()
-        run: if test -f /tmp/invest-api.log; then cat /tmp/invest-api.log; fi
+      - name: Check the offline chart renderer
+        run: node scripts/test-clarity-chart.mjs

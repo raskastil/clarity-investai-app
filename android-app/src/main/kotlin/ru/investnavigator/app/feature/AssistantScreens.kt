@@ -70,7 +70,7 @@ private fun ContextTitle(context: ChatContext?): String =
 internal fun ConversationScreen(
     id: UUID, state: FeatureState, model: FeatureViewModel, back: (() -> Unit)?,
     instrument: (String) -> Unit, askOnEntry: Boolean = false, contextHint: ChatContext? = null,
-    chartRange: ChartRange? = null, sessionDate: LocalDate? = null, historyAction: (() -> Unit)? = null,
+    recommendationQuestion: Boolean = false, chartRange: ChartRange? = null, sessionDate: LocalDate? = null, historyAction: (() -> Unit)? = null,
     portfolio: () -> Unit,
 ) {
     LaunchedEffect(id) {
@@ -85,6 +85,8 @@ internal fun ConversationScreen(
     val history = result.value.orEmpty()
     val initialQuestion = when {
         !askOnEntry || context == null -> null
+        recommendationQuestion && target != null && chartRange != null ->
+            stringResource(R.string.advice_chat_question, target, stringResource(chartRange.label))
         target == claritySberId -> stringResource(R.string.clarity_screen_sber_question)
         target != null -> stringResource(R.string.clarity_question_instrument, target.substringAfterLast(':'))
         else -> stringResource(R.string.clarity_question_concentration)

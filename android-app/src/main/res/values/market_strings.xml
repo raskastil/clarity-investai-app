@@ -4,12 +4,11 @@
     <string name="feature_full_chart_title">График %1$s</string>
     <string name="feature_chart_refresh_failed">Показаны последние доступные данные</string>
     <string name="feature_market_depth">Стакан</string>
-    <string name="feature_depth_refresh">Обновить стакан</string>
-    <string name="feature_depth_refresh_failed">Показан предыдущий снимок стакана</string>
+    <string name="feature_depth_refresh_failed">Показан последний снимок. Восстанавливаем обновление…</string>
     <string name="feature_depth_subscription_required">Стакан доступен с подпиской на данные биржи.</string>
     <string name="feature_depth_provider_disabled">Источник данных стакана отключён.</string>
     <string name="feature_depth_unsupported">Для этого инструмента стакан недоступен.</string>
-    <string name="feature_depth_unavailable">Сейчас стакан недоступен. Попробуйте обновить данные.</string>
+    <string name="feature_depth_unavailable">Источник пока недоступен. Повторяем запрос автоматически…</string>
     <string name="feature_depth_demo">Учебный стакан</string>
     <string name="feature_depth_kraken">Kraken Spot REST</string>
     <string name="feature_depth_asks">Продажа</string>
@@ -40,7 +39,10 @@
     <string name="market_trade_bought">Покупка</string>
     <string name="market_trade_sold">Продажа</string>
     <string name="market_trade_journal">Открыть журнал</string>
-    <string name="feature_depth_updated">Стакан обновлён</string>
+    <string name="feature_depth_reconnecting">Восстанавливаем соединение…</string>
+    <string name="feature_depth_demo_cadence">Учебные уровни меняются раз в секунду</string>
+    <string name="feature_depth_kraken_cadence">Сервер получает снимок Kraken не чаще раза в 10 с</string>
+    <string name="feature_depth_cadence">%1$s. Опрос экрана — %2$d мс. Возраст снимка — %3$d с.</string>
     <string name="feature_depth_more">Все уровни</string>
     <string name="feature_depth_fewer">Ближайшие уровни</string>
     <string name="market_previous_point">Предыдущая точка графика</string>

@@ -1,0 +1,15 @@
+<resources>
+    <string name="advice_check">Что стоит проверить</string>
+    <string name="advice_pretrade">Что проверить перед сделкой</string>
+    <string name="advice_open">Рекомендации</string>
+    <string name="advice_portfolio_action">Разобрать портфель</string>
+    <string name="advice_refresh">Обновить рекомендации</string>
+    <string name="advice_unchanged">Проверено. Данные прежние, разбор основан на том же срезе.</string>
+    <string name="advice_last_valid">Обновление не удалось. Показан последний успешный разбор.</string>
+    <string name="advice_instrument_range">%1$s · %2$s</string>
+    <string name="advice_history">История цен</string>
+    <string name="advice_quote">Котировка</string>
+    <string name="advice_depth_limit">По свечам нельзя оценить заявки и спред.</string>
+    <string name="advice_side_quantity">%1$s · %2$s ед.</string>
+    <string name="advice_chat_question">Что стоит проверить перед сделкой с %1$s? Разбери график за период «%2$s».</string>
+</resources>

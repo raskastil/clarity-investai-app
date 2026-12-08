@@ -17,15 +17,6 @@ and the normal demo feed shows a fixed educational snapshot. The WebView blocks
 network loads. The attribution link opens in the browser on an explicit tap.
 
 Run `node scripts/test-clarity-chart.mjs` for the chart bridge regression tests.
-For native testing, start the backend with demo seed data on an isolated port.
-Write `0` to a temporary phase file. Run
-`python3 scripts/test-clarity-chart-feed.py --upstream-port PORT --listen-port 0 --phase-file PATH`
-and build the debug APK with `-PdemoApiUrl=http://10.0.2.2:FIXTURE_PORT/`, using
-the port printed by the fixture. Open SBER → «Полный график» → «3М». Keep the chart
-open and write `1`, then `2`, waiting for each refresh. The displayed last close
-should change from `260,00` to `267,25` on the same date and to `275,50` on a
-new bar. Pan away from the newest bar to verify that the append keeps the panned
-range. Confirm the date and close with the crosshair or the chart readout.
 
 Upstream implementation and licensing information:
 https://tradingview.github.io/lightweight-charts/docs/5.0

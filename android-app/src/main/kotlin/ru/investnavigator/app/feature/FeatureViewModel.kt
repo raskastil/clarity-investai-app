@@ -42,13 +42,14 @@ internal data class FeatureState(
     val busy: Boolean = false,
     val error: Int? = null,
     val portfolio: ResultState<PortfolioData> = ResultState(),
+    val recommendation: Recommendation? = null,
+    val sameRecommendationSnapshot: Boolean = false,
     val catalog: ResultState<Catalog> = ResultState(),
     val ledger: ResultState<List<Transaction>> = ResultState(),
     val risk: ResultState<RiskProfile> = ResultState(),
     val ranking: ResultState<MonthlyRanking> = ResultState(),
     val instruments: Map<String, ResultState<InstrumentData>> = emptyMap(),
     val charts: Map<ChartKey, ResultState<CandleSeries>> = emptyMap(),
-    val marketDepth: Map<String, ResultState<MarketDepth>> = emptyMap(),
     val conversations: ResultState<List<Conversation>> = ResultState(),
     val messages: Map<UUID, ResultState<List<ChatMessage>>> = emptyMap(),
     val pendingTrade: TransactionRequest? = null,
@@ -93,6 +94,7 @@ internal class FeatureViewModel(
     val state = mutable.asStateFlow()
     private val loads = mutableMapOf<String, Job>()
     private val instrumentChartRequest = Mutex()
+    private val depthFeeds = mutableMapOf<String, DepthFeed>()
     private val chartDisplays = mutableMapOf<String, ChartDisplayState>()
     private val conversationIds = mutableMapOf<ChatContext, UUID>()
     private var startup: Job? = null
@@ -140,6 +142,7 @@ internal class FeatureViewModel(
     private fun cancelLoads() {
         loads.values.forEach(Job::cancel)
         loads.clear()
+        depthFeeds.clear()
         chartDisplays.clear()
         conversationIds.clear()
     }
@@ -429,9 +432,11 @@ internal class FeatureViewModel(
         loads[key] = workScope.launch {
             try {
                 val result = fetch()
+                coroutineContext.ensureActive()
                 mutable.update { if (it.profile?.id == owner) apply(it, ResultState(value = result)) else it }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
+                coroutineContext.ensureActive()
                 mutable.update {
                     if (it.profile?.id == owner) apply(it, initial.copy(loading = false, error = error.featureError())) else it
                 }
@@ -439,8 +444,22 @@ internal class FeatureViewModel(
         }
     }
 
-    fun portfolio(force: Boolean = false) = load("portfolio", force, FeatureState::portfolio,
-        { s, result -> s.copy(portfolio = result) }) {
+    fun refreshRecommendations() {
+        if (!mutable.value.portfolio.loading) fetchPortfolio(force = true, manualRefresh = true)
+    }
+
+    fun portfolio(force: Boolean = false) = fetchPortfolio(force, manualRefresh = false)
+
+    private fun fetchPortfolio(force: Boolean, manualRefresh: Boolean) = load("portfolio", force, FeatureState::portfolio,
+        { state, result ->
+            val snapshot = result.value
+            val unchanged = state.portfolio.value == snapshot && state.recommendation != null
+            state.copy(
+                portfolio = result,
+                recommendation = if (snapshot == null || unchanged) state.recommendation else Recommendations.portfolio(snapshot),
+                sameRecommendationSnapshot = manualRefresh && unchanged && !result.loading && result.error == null,
+            )
+        }) {
         coroutineScope {
             val positions = async { repo.positions() }
             PortfolioData(repo.overview(), positions.await())
@@ -574,9 +593,9 @@ internal class FeatureViewModel(
         }
     }
 
-    fun marketDepth(id: String, force: Boolean = false) = load("market-depth/$id", force,
-        { it.marketDepth[id] ?: ResultState() },
-        { state, result -> state.copy(marketDepth = state.marketDepth + (id to result)) }) { repo.marketDepth(id) }
+    fun depthFeed(id: String) = depthFeeds.getOrPut(id) {
+        DepthFeed(fetch = { repo.marketDepth(id) })
+    }
 
     fun submitTrade(proposed: TransactionRequest, done: (UUID) -> Unit) = action {
         val owner = mutable.value.profile?.id ?: return@action
@@ -595,7 +614,7 @@ internal class FeatureViewModel(
         }
         settings.route(owner, "ledger/${transaction.id}")
         vault.saveTrade(owner, null)
-        mutable.update { it.copy(pendingTrade = null) }
+        mutable.update { it.copy(pendingTrade = null, portfolio = ResultState(), recommendation = null, sameRecommendationSnapshot = false) }
         portfolio(true)
         ledger(true)
         ranking(true)
