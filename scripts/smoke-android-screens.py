@@ -200,9 +200,16 @@ def exercise(screen, record_sale):
     assert "50,27 %" in screen.find("recommendation_finding", scroll=True).get("text", "")
     screen.tap("open_holdings", scroll=False)
     screen.find("100 шт.", scroll=True)
-    screen.run("shell", "am", "force-stop", APP_ID)
-    screen.run("shell", "am", "start", "-n", f"{APP_ID}/.demo.MainActivity")
+    verify_reopened_sale(screen)
+
+
+def verify_reopened_sale(screen):
+    screen.run("shell", "am", "force-stop", "--user", "current", APP_ID)
+    screen.run("shell", "am", "start", "-W", "--user", "current", "-n", f"{APP_ID}/.demo.MainActivity")
     screen.find("Основной портфель")
+    total = screen.find("portfolio_value").get("text", "").replace("\u00a0", " ")
+    assert total == "243 300 ₽", total
+    assert "50,27 %" in screen.find("recommendation_finding", scroll=True).get("text", "")
     screen.tap("open_holdings", scroll=False)
     screen.find("100 шт.", scroll=True)
 

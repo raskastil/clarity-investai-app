@@ -27,7 +27,9 @@ local.properties
 *.pfx
 *.pem
 *.key
-/key.properties
+key.properties
+/dumps/
+*.sql
 *.dump
 *.sql.gz
 *.backup
@@ -36,5 +38,7 @@ local.properties
 *.pptx
 *.pdf
 /captures/
+/private/
+/owner/
 /defense-bundle/
 __pycache__/
