@@ -81,10 +81,42 @@ internal fun PortfolioScreen(
                 resumeTrade(request.instrumentId, request.side)
             }
         }
-        if (state.portfolio.loading) LoadingMark()
+        if (state.portfolio.loading && state.recommendation == null) LoadingMark()
         ErrorLine(state.portfolio.error) { model.portfolio(true) }
         val overview = state.portfolio.value?.overview
         if (overview != null) PortfolioSummary(overview, pro = profile.mode == ExperienceMode.PRO)
+        val advice = state.recommendation
+        if (overview != null && advice != null) {
+            FeatureCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        SectionTitle(R.string.clarity_screen_ai_recommendations)
+                        Text(stringResource(R.string.advice_check), style = MaterialTheme.typography.labelLarge)
+                    }
+                    val limitsLabel = stringResource(R.string.clarity_screen_ai_limits)
+                    IconButton(onClick = { showLimits = true }, modifier = Modifier.testTag("ai_limits")
+                        .semantics { contentDescription = limitsLabel }) {
+                        Text("ⓘ", Modifier.clearAndSetSemantics {})
+                    }
+                }
+                RecommendationText(advice, profile.mode == ExperienceMode.PRO)
+                SourceLine(overview.source)
+                when {
+                    state.portfolio.loading -> LoadingMark()
+                    state.portfolio.error != null -> Text(stringResource(R.string.advice_last_valid))
+                    state.sameRecommendationSnapshot -> Text(stringResource(R.string.advice_unchanged))
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FilledTonalButton(onClick = ask, enabled = !state.busy, modifier = Modifier.testTag("ask_portfolio")) {
+                        Text(stringResource(R.string.advice_portfolio_action))
+                    }
+                    TextButton(onClick = model::refreshRecommendations, enabled = !state.portfolio.loading,
+                        modifier = Modifier.testTag("refresh_recommendations")) {
+                        Text(stringResource(R.string.advice_refresh))
+                    }
+                }
+            }
+        }
         if (overview != null && overview.allocation.isNotEmpty()) {
             FeatureCard {
                 SectionTitle(R.string.feature_allocation)
@@ -93,26 +125,6 @@ internal fun PortfolioScreen(
         }
         if (state.portfolio.value?.positions?.isEmpty() == true) Text(stringResource(R.string.feature_no_holdings))
         if (overview != null) {
-            val insight = overview.insights.orEmpty().firstOrNull()
-            Row(Modifier.fillMaxWidth().clickable(enabled = !state.busy, role = Role.Button, onClick = ask)
-                .testTag("ask_portfolio").padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SectionTitle(R.string.clarity_screen_ai_recommendations)
-                    Text(insight?.text ?: stringResource(R.string.clarity_screen_portfolio_prompt),
-                        style = MaterialTheme.typography.bodyMedium)
-                    Text(stringResource(R.string.clarity_screen_ask_ai), color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.labelLarge)
-                }
-                val limitsLabel = stringResource(R.string.clarity_screen_ai_limits)
-                IconButton(onClick = { showLimits = true }, modifier = Modifier.testTag("ai_limits")
-                    .semantics { contentDescription = limitsLabel }) {
-                    Surface(shape = CircleShape, border = CardDefaults.outlinedCardBorder()) {
-                        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-                            Text("!", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
-            }
             HorizontalDivider()
             SectionTitle(R.string.clarity_screen_news_market)
             if (profile.demo) {
@@ -487,7 +499,8 @@ internal fun sideLabel(side: TradeSide): Int =
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun TradeScreen(
-    id: String, side: TradeSide, state: FeatureState, model: FeatureViewModel, back: () -> Unit, done: (UUID) -> Unit,
+    id: String, side: TradeSide, state: FeatureState, model: FeatureViewModel, back: () -> Unit,
+    range: ChartRange, ask: () -> Unit, done: (UUID) -> Unit,
 ) {
     LaunchedEffect(id, side) {
         model.instrument(id)
@@ -504,6 +517,7 @@ internal fun TradeScreen(
     var showErrors by rememberSaveable(id, side) { mutableStateOf(false) }
     var reviewing by rememberSaveable(id, side) { mutableStateOf(false) }
     var requestId by rememberSaveable(id, side) { mutableStateOf(UUID.randomUUID().toString()) }
+    var showAdvice by rememberSaveable(id, side) { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val title = sideLabel(side)
 
@@ -522,6 +536,10 @@ internal fun TradeScreen(
             ActionStatus(state)
             if (pending != null && retrying == null) {
                 Text(stringResource(R.string.feature_pending_elsewhere))
+            }
+            TextButton(onClick = { focus.clearFocus(); showAdvice = true }, enabled = !state.busy,
+                modifier = Modifier.testTag("trade_recommendations")) {
+                Text(stringResource(R.string.advice_pretrade))
             }
             if (retrying != null) {
                 FeatureCard { TradeSummary(retrying) }
@@ -632,6 +650,14 @@ internal fun TradeScreen(
             }
         }
     }
+    if (showAdvice) {
+        LaunchedEffect(id, range) { model.refreshInstrumentChart(ChartKey(id, range)) }
+        InstrumentRecommendationPanel(id, range, state, { showAdvice = false }, {
+            showAdvice = false
+            ask()
+        }, side, retrying?.quantity ?: quantity)
+    }
+
 }
 
 @Composable

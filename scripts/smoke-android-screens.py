@@ -86,13 +86,55 @@ class AndroidScreen:
         self.run("shell", "input", "keyevent", "KEYCODE_BACK")
 
 
+def check_chart_recommendations(screen, side, period_tag, period_text, ask=None):
+    screen.tap(period_tag, scroll=False)
+    screen.tap("chart_recommendations")
+    context = f"{SBER} · {period_text}"
+    screen.find(context)
+
+    def follow_up():
+        screen.tap("Спросить ИИ")
+        question = f"Что стоит проверить перед сделкой с {SBER}? Разбери график за период «{period_text}»."
+        screen.find(question)
+        screen.find(DISCLOSURE)
+        assert len(screen.matches(screen.hierarchy(), question)) == 1
+        screen.tap("navigate_back")
+
+    if ask == "chart":
+        follow_up()
+        screen.find("full_chart_screen")
+    else:
+        screen.run("shell", "input", "keyevent", "KEYCODE_BACK")
+    screen.tap(f"trade_{side}", scroll=True)
+    screen.type_number("trade_quantity", 10)
+    screen.tap("trade_recommendations", scroll=False)
+    screen.find(context)
+    direction = "Купить" if side == "buy" else "Продать"
+    screen.find(f"{direction} · 10 ед.")
+    if ask == "trade":
+        follow_up()
+    else:
+        screen.run("shell", "input", "keyevent", "KEYCODE_BACK")
+    screen.find("10", scroll=True)
+    screen.tap("Отмена", scroll=True)
+    screen.find("full_chart_screen")
+
+
 def exercise(screen, record_sale):
     screen.find("Основной портфель")
-    screen.tap("allocation_fund", scroll=True)
-    screen.tap("Ограничения рекомендаций", scroll=True)
+    before = screen.find("recommendation_finding", scroll=True).get("text", "")
+    assert "49,22 %" in before
+    screen.tap("refresh_recommendations", scroll=True)
+    screen.find("Проверено. Данные прежние, разбор основан на том же срезе.", scroll=False)
+    screen.tap("ask_portfolio", scroll=True)
+    screen.find("Как распределены мои активы и какая позиция занимает самую большую долю?")
+    screen.find(DISCLOSURE)
+    screen.tap("navigate_back")
+    screen.tap("Ограничения рекомендаций", scroll=False)
     screen.find("Ограничения рекомендаций")
     screen.run("shell", "input", "keyevent", "KEYCODE_BACK")
 
+    screen.tap("allocation_fund", scroll=True)
     screen.tap("open_holdings", scroll=False)
     screen.find("Мои активы")
     screen.tap(f"holding_{SBER}", scroll=True)
@@ -106,6 +148,8 @@ def exercise(screen, record_sale):
     active_range = screen.find("range_month")
     assert active_range.get("selected") == "true" or active_range.get("checked") == "true"
     screen.find("chart_point_close", scroll=True)
+    check_chart_recommendations(screen, "buy", "range_day", "1 день", ask="chart")
+    check_chart_recommendations(screen, "sell", "range_month", "1 месяц")
     screen.tap("navigate_back", scroll=False)
     screen.tap("open_market_depth", scroll=True)
     screen.find("depth_demo")
@@ -126,11 +170,14 @@ def exercise(screen, record_sale):
     screen.tap("tab_profile")
     screen.tap("mode_pro", scroll=True)
     screen.tap("tab_portfolio")
-    screen.tap("open_holdings", scroll=True)
+    screen.tap("open_holdings", scroll=False)
     screen.tap(f"holding_{SBER}", scroll=True)
     screen.tap("chart_candles", scroll=True)
     screen.find("chart_point_close", scroll=True)
-    screen.scroll(screen.hierarchy(), down=True)
+    screen.tap("open_full_chart", scroll=False)
+    check_chart_recommendations(screen, "buy", "range_month", "1 месяц")
+    check_chart_recommendations(screen, "sell", "range_quarter", "3 месяца", ask="trade")
+    screen.tap("navigate_back", scroll=False)
     screen.tap("trade_sell", scroll=True)
     screen.find("Продать")
     screen.type_number("trade_quantity", 20)
@@ -150,12 +197,20 @@ def exercise(screen, record_sale):
     screen.find("Сделка записана")
     screen.find("Продажа · SBER", scroll=True)
     screen.tap("К портфелю", scroll=False)
-    screen.tap("open_holdings", scroll=True)
+    assert "50,27 %" in screen.find("recommendation_finding", scroll=True).get("text", "")
+    screen.tap("open_holdings", scroll=False)
     screen.find("100 шт.", scroll=True)
-    screen.run("shell", "am", "force-stop", APP_ID)
-    screen.run("shell", "am", "start", "-n", f"{APP_ID}/.demo.MainActivity")
+    verify_reopened_sale(screen)
+
+
+def verify_reopened_sale(screen):
+    screen.run("shell", "am", "force-stop", "--user", "current", APP_ID)
+    screen.run("shell", "am", "start", "-W", "--user", "current", "-n", f"{APP_ID}/.demo.MainActivity")
     screen.find("Основной портфель")
-    screen.tap("open_holdings", scroll=True)
+    total = screen.find("portfolio_value").get("text", "").replace("\u00a0", " ")
+    assert total == "243 300 ₽", total
+    assert "50,27 %" in screen.find("recommendation_finding", scroll=True).get("text", "")
+    screen.tap("open_holdings", scroll=False)
     screen.find("100 шт.", scroll=True)
 
 

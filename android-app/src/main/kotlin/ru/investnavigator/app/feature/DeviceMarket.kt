@@ -96,8 +96,8 @@ internal class DeviceFeed(private val clock: Clock, loadCsv: () -> List<String>)
     fun depth(id: String): MarketDepth {
         deviceAsset(id)
         if (id != "MOEX:TQBR:SBER") return MarketDepth(null, DepthUnavailableReason.UNSUPPORTED_INSTRUMENT)
-        val at = OffsetDateTime.now(clock)
-        val tick = Math.floorMod(at.toEpochSecond() / 5, 23).toInt()
+        val at = OffsetDateTime.now(clock).withNano(0)
+        val tick = Math.floorMod(at.toEpochSecond(), 23).toInt()
         fun side(bid: Boolean) = (0 until 20).map { i ->
             val offset = BigDecimal("0.05") + BigDecimal("0.01") * i.toBigDecimal()
             val price = BigDecimal("260") + if (bid) -offset else offset

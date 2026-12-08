@@ -27,6 +27,10 @@ fun checkedApiUrl(value: String, debug: Boolean): URI {
 val debugApi = checkedApiUrl(providers.gradleProperty("demoApiUrl").getOrElse("http://10.0.2.2:18080/"), true)
 val hostedApi = providers.gradleProperty("hostedApiUrl").orNull?.let { checkedApiUrl(it, false) }
 
+val depthPollMillis = providers.gradleProperty("depthPollMillis").getOrElse("1000").toLong().also {
+    require(it in 500L..30_000L) { "depthPollMillis должен быть от 500 до 30000 мс" }
+}
+
 abstract class DebugNetworkConfig : DefaultTask() {
     @get:Input abstract val httpHost: Property<String>
     @get:OutputDirectory abstract val destination: DirectoryProperty
@@ -47,8 +51,10 @@ android {
 
     defaultConfig {
         applicationId = "ru.investnavigator.app"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 28
         targetSdk = 35
+        buildConfigField("long", "DEPTH_POLL_MILLIS", "${depthPollMillis}L")
         versionCode = 2
         versionName = "0.2.0"
     }
@@ -94,6 +100,8 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.0")
     implementation("androidx.navigation:navigation-compose:2.9.0")
+    androidTestImplementation("androidx.test.ext:junit:1.1.5")
+    androidTestImplementation("androidx.test:runner:1.5.2")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
 }

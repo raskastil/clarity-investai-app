@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -20,55 +19,43 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import ru.investnavigator.app.R
 import java.math.BigDecimal
 import java.math.MathContext
+import java.time.Duration
+import java.time.Instant
 
 @Composable
 internal fun MarketDepthScreen(id: String, state: FeatureState, model: FeatureViewModel, back: () -> Unit) {
-    val result = state.marketDepth[id] ?: ResultState()
-    val current by rememberUpdatedState(result)
+    val owner = state.profile?.id ?: return
+    val feed = remember(model, id, owner) { model.depthFeed(id) }
+    val symbol = state.instruments[id]?.value?.instrument?.symbol ?: id.substringAfterLast(':')
+    MarketDepthScreen(symbol, state.profile.mode == ExperienceMode.PRO, feed, back)
+}
+
+@Composable
+internal fun MarketDepthScreen(symbol: String, pro: Boolean, feed: DepthFeed, back: () -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val owner = state.profile?.id
-    LaunchedEffect(lifecycle, id, owner) {
-        if (owner != null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            if (!current.loading) model.marketDepth(id, force = true)
-            while (true) {
-                delay(if (current.value?.snapshot?.source == DepthSource.DEMO_SYNTHETIC) 5_000L else 15_000L)
-                if (!current.loading && current.value?.snapshot != null) model.marketDepth(id, force = true)
+    LaunchedEffect(feed, lifecycle) { feed.observe(lifecycle) }
+    val result by feed.state.collectAsStateWithLifecycle()
+    val book = result.book
+    FeatureColumn(R.string.feature_market_depth, "market_depth_screen", back, compactHeader = true) {
+        Text(book?.symbol ?: symbol, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        if (book != null) {
+            DepthObservation(book, result.retrying, feed.pollMillis)
+            DepthBook(book, pro)
+        } else {
+            ErrorLine(result.error)
+            when {
+                result.unavailable != null -> DepthUnavailable(result.unavailable)
+                result.retrying -> Text(stringResource(R.string.feature_depth_reconnecting))
+                result.error == null -> LoadingMark()
             }
         }
-    }
-    val book = result.value?.snapshot
-    val symbol = book?.symbol ?: state.instruments[id]?.value?.instrument?.symbol ?: id.substringAfterLast(':')
-    var manual by remember { mutableStateOf(false) }
-    var announcement by remember { mutableStateOf("") }
-    val refreshed = stringResource(R.string.feature_depth_updated)
-    val unavailable = stringResource(R.string.feature_depth_refresh_failed)
-    LaunchedEffect(result.loading, result.value, result.error) {
-        if (manual && !result.loading) {
-            announcement = if (result.error == null && book != null) "$refreshed · ${marketDateText(book.observedAt, true)}"
-                else if (book != null) unavailable else ""
-            manual = false
-        }
-    }
-    FeatureColumn(R.string.feature_market_depth, "market_depth_screen", back, compactHeader = true) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(symbol, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            TextButton(onClick = { manual = true; model.marketDepth(id, force = true) }, enabled = !result.loading,
-                modifier = Modifier.testTag("depth_refresh")) { Text(stringResource(R.string.feature_depth_refresh)) }
-        }
-        if (result.loading && book == null) LoadingMark()
-        ErrorLine(result.error)
-        if (result.error != null && book != null) Text(unavailable, style = MaterialTheme.typography.bodySmall)
-        if (book != null) DepthBook(book, state.profile?.mode == ExperienceMode.PRO)
-        else result.value?.let { DepthUnavailable(it.unavailableReason) }
-        if (announcement.isNotEmpty()) Text(announcement, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -84,13 +71,38 @@ private fun DepthUnavailable(reason: DepthUnavailableReason?) {
 }
 
 @Composable
-private fun DepthBook(book: DepthSnapshot, pro: Boolean) {
+private fun DepthObservation(book: DepthSnapshot, retrying: Boolean, pollMillis: Long) {
     val demo = book.source == DepthSource.DEMO_SYNTHETIC
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val now by produceState(Instant.now(), lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                value = Instant.now()
+                delay(1_000)
+            }
+        }
+    }
+    val age = Duration.between(book.observedAt.toInstant(), now).seconds.coerceAtLeast(0)
+    val freshness = when {
+        retrying || age > 15 -> FreshnessStatus.STALE
+        demo -> FreshnessStatus.SNAPSHOT
+        age > 5 && book.freshness == FreshnessStatus.FRESH -> FreshnessStatus.DELAYED
+        else -> book.freshness
+    }
     if (demo) Text(stringResource(R.string.feature_depth_demo), Modifier.testTag("depth_demo"),
         style = MaterialTheme.typography.titleMedium)
     val name = stringResource(if (demo) R.string.clarity_screen_demo_data_source else R.string.feature_depth_kraken)
     SourceLine(DataSource(if (demo) SourceKind.SYNTHETIC else SourceKind.EXCHANGE, name, book.observedAt,
-        if (demo) FreshnessStatus.SNAPSHOT else book.freshness), Modifier.testTag("depth_observed"), showSeconds = true)
+        freshness), Modifier.testTag("depth_observed"), showSeconds = true)
+    val cadence = stringResource(if (demo) R.string.feature_depth_demo_cadence else R.string.feature_depth_kraken_cadence)
+    Text(stringResource(R.string.feature_depth_cadence, cadence, pollMillis, age),
+        Modifier.testTag("depth_cadence"), style = MaterialTheme.typography.bodySmall)
+    if (retrying) Text(stringResource(R.string.feature_depth_refresh_failed),
+        Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun DepthBook(book: DepthSnapshot, pro: Boolean) {
     var expanded by rememberSaveable(book.symbol) { mutableStateOf(false) }
     val count = if (pro && expanded) 20 else if (pro) 5 else 3
     val (asks, bids, maxSize) = remember(book, count) { visibleDepth(book.asks, book.bids, count) }

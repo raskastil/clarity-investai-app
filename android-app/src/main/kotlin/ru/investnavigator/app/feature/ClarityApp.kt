@@ -14,6 +14,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -124,8 +125,13 @@ private fun String.uuidOrNull(): UUID? = runCatching { UUID.fromString(this) }.g
 private fun String.dateOrNull(): LocalDate? = runCatching { LocalDate.parse(this) }.getOrNull()
 private fun String.rangeOrNull(): ChartRange? = ChartRange.entries.find { it.name == this }
 
-private fun conversationRoute(id: UUID, instrument: String?, range: ChartRange?, session: LocalDate?, question: Boolean = false) =
-    "conversation/$id/${instrument ?: noContext}/${range?.name ?: noContext}/${session ?: noContext}/$question"
+private fun conversationRoute(
+    id: UUID, instrument: String?, range: ChartRange?, session: LocalDate?,
+    question: Boolean = false, recommendation: Boolean = false,
+): String {
+    val prompt = if (recommendation) "recommendation" else question.toString()
+    return "conversation/$id/${instrument ?: noContext}/${range?.name ?: noContext}/${session ?: noContext}/$prompt"
+}
 
 private fun NavBackStackEntry.resolvedRoute(): String? {
     val route = destination.route ?: return null
@@ -186,6 +192,11 @@ private fun FeatureNavigation(state: FeatureState, model: FeatureViewModel, dark
     }
     val startChat: (ChatContext, Boolean) -> Unit = { context, question ->
         model.createConversation(context) { id -> nav.open(conversationRoute(id, context.instrumentId, null, null, question)) }
+    }
+    val askAboutRange: (String, ChartRange) -> Unit = { id, range ->
+        model.createConversation(ChatContext(ChatContext.Kind.INSTRUMENT, id)) { chat ->
+            nav.open(conversationRoute(chat, id, range, null, recommendation = true))
+        }
     }
     val back: () -> Unit = { nav.popBackStack() }
 
@@ -282,7 +293,7 @@ private fun FeatureNavigation(state: FeatureState, model: FeatureViewModel, dark
                 }
                 composable("full_chart/{id}") { destination ->
                     val id = destination.arguments?.getString("id")?.takeIf { it.matches(qualifiedId) } ?: return@composable
-                    FullChartScreen(id, state, model, dark, back)
+                    FullChartScreen(id, state, model, dark, back, { openTrade(id, it) }, { askAboutRange(id, it) })
                 }
                 composable("depth/{id}") { destination ->
                     val id = destination.arguments?.getString("id")?.takeIf { it.matches(qualifiedId) } ?: return@composable
@@ -291,7 +302,8 @@ private fun FeatureNavigation(state: FeatureState, model: FeatureViewModel, dark
                 composable("trade/{id}/{side}") { destination ->
                     val id = destination.arguments?.getString("id").orEmpty()
                     val side = if (destination.arguments?.getString("side") == "SELL") TradeSide.SELL else TradeSide.BUY
-                    TradeScreen(id, side, state, model, back) { transaction ->
+                    val range = rememberSaveable(id) { model.chartDisplay(id).range }
+                    TradeScreen(id, side, state, model, back, range, { askAboutRange(id, range) }) { transaction ->
                         nav.navigate("ledger/$transaction") {
                             popUpTo("trade/{id}/{side}") { inclusive = true }
                             launchSingleTop = true
@@ -306,7 +318,9 @@ private fun FeatureNavigation(state: FeatureState, model: FeatureViewModel, dark
                     val id = destination.arguments?.getString("id")?.uuidOrNull() ?: return@composable
                     val range = destination.arguments?.getString("range")?.rangeOrNull()
                     val session = destination.arguments?.getString("session")?.dateOrNull()
-                    val ask = destination.arguments?.getString("question") == "true"
+                    val question = destination.arguments?.getString("question")
+                    val recommendation = question == "recommendation"
+                    val ask = question == "true" || recommendation
                     val instrument = destination.arguments?.getString("instrument")?.takeIf { it.matches(qualifiedId) }
                     val hint = when {
                         instrument != null -> ChatContext(ChatContext.Kind.INSTRUMENT, instrument)
@@ -314,7 +328,7 @@ private fun FeatureNavigation(state: FeatureState, model: FeatureViewModel, dark
                         else -> null
                     }
                     ConversationScreen(id, state, model, back, openInstrument,
-                        askOnEntry = ask, contextHint = hint,
+                        askOnEntry = ask, recommendationQuestion = recommendation, contextHint = hint,
                         chartRange = range, sessionDate = session,
                         portfolio = { nav.openPortfolio() })
                 }

@@ -267,6 +267,28 @@ class FeatureViewModelTest {
         assertEquals(1, repo.profileEdits.size)
     }
 
+    @Test
+    fun recommendationRefreshCoalescesRetainsLastResultAndResetsForAnotherOwner() {
+        val viewModel = model()
+        viewModel.portfolio()
+        val cached = checkNotNull(viewModel.state.value.recommendation)
+        val reply = CompletableDeferred<Overview>()
+        repo.overviewGate = reply
+        viewModel.refreshRecommendations()
+        viewModel.refreshRecommendations()
+        assertEquals(2, repo.overviewReads)
+        assertTrue(viewModel.state.value.portfolio.loading)
+        reply.completeExceptionally(IOException())
+        assertEquals(R.string.feature_network_error, viewModel.state.value.portfolio.error)
+        assertSame(cached, viewModel.state.value.recommendation)
+        repo.overviewGate = null
+        viewModel.refreshRecommendations()
+        assertTrue(viewModel.state.value.sameRecommendationSnapshot)
+        viewModel.login("test@example.org", "example password") {}
+        assertNull(viewModel.state.value.recommendation)
+        assertFalse(viewModel.state.value.sameRecommendationSnapshot)
+    }
+
     private fun model() = FeatureViewModel(repo, local, local, scope)
 
     private class TestRepository(private val demo: Profile, private val account: Profile) :
@@ -338,7 +360,11 @@ class FeatureViewModelTest {
         override suspend fun ranking() = MonthlyRanking("2026-11", true,
             MonthlyResult(0, "0.00", "0.00", null, null), emptyList(), null)
 
+        var overviewGate: CompletableDeferred<Overview>? = null
+        var overviewReads = 0
         override suspend fun overview(): Overview {
+            overviewReads++
+            overviewGate?.let { return it.await() }
             val zero = Money("0", "RUB")
             return Overview(zero, zero, zero, "0", zero, emptyList(), DataSource(SourceKind.SYNTHETIC, "test", at))
         }
